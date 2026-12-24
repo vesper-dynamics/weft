@@ -1,0 +1,389 @@
+{
+  "description": "Default automated live-session scenarios for ./scripts/auto-session. All writes stay inside {workdir} under XDG Documents.",
+  "presets": {
+    "shell": [
+      {
+        "name": "workdir-in-documents",
+        "command": "pwd",
+        "expect": "{workdir}"
+      },
+      {
+        "name": "ordinary-command",
+        "command": "printf 'WEFT_AUTO_OK\\n'",
+        "expect": "(?m)^WEFT_AUTO_OK$"
+      },
+      {
+        "name": "pipeline-and-exit-status",
+        "command": "printf 'red\\nblue\\n' | grep blue; false; printf 'STATUS=%s\\n' \"$?\"",
+        "expect": [
+          "(?m)^blue$",
+          "(?m)^STATUS=1$"
+        ]
+      },
+      {
+        "name": "write-file-in-documents",
+        "command": "mkdir -p notes && printf 'written-in-documents\\n' > notes/hello.txt && cat notes/hello.txt",
+        "expect": "(?m)^written-in-documents$",
+        "expect_file": "notes/hello.txt"
+      },
+      {
+        "name": "interrupt-recovery",
+        "sequence": [
+          {
+            "keys": "sleep 20<CR>",
+            "wait": "none",
+            "delay": 0.25
+          },
+          {
+            "keys": "<Ctrl+C>",
+            "wait": "prompt"
+          },
+          {
+            "command": "printf 'RECOVERED_OK\\n'"
+          }
+        ],
+        "expect": "(?m)^RECOVERED_OK$"
+      },
+      {
+        "name": "background-job-wait",
+        "command": "(sleep 0.1; printf 'BG_DONE\\n') & wait %1",
+        "expect": "(?m)^BG_DONE$"
+      }
+    ],
+    "editor": [
+      {
+        "name": "left-arrow-edit",
+        "sequence": [
+          {
+            "keys": "printf 'EDIT_03\\n'",
+            "wait": "redraw"
+          },
+          {
+            "keys": "<Left><Left><Left><Left><Left>",
+            "wait": "redraw"
+          },
+          {
+            "keys": "X<CR>",
+            "wait": "prompt"
+          }
+        ],
+        "expect": "(?m)^EDIT_X03$"
+      },
+      {
+        "name": "alt-q-quote-toggle",
+        "sequence": [
+          {
+            "keys": "echo hello<Alt+Q>",
+            "wait": "redraw"
+          },
+          {
+            "keys": "<CR>",
+            "wait": "prompt"
+          }
+        ],
+        "expect": [
+          "echo 'hello'",
+          "(?m)^hello$"
+        ]
+      },
+      {
+        "name": "multiline-draft",
+        "sequence": [
+          {
+            "keys": "for n in 1 2; do<LF>printf 'ITEM-%s\\n' \"$n\"<LF>done<CR>",
+            "wait": "prompt"
+          }
+        ],
+        "expect": [
+          "(?m)^ITEM-1$",
+          "(?m)^ITEM-2$"
+        ]
+      },
+      {
+        "name": "prefix-history-recall",
+        "sequence": [
+          {
+            "command": "printf 'HIST_ALPHA\\n'"
+          },
+          {
+            "command": "echo hist_beta"
+          },
+          {
+            "keys": "printf 'HIST<Up>",
+            "wait": "redraw"
+          },
+          {
+            "keys": "<CR>",
+            "wait": "prompt"
+          }
+        ],
+        "expect": "(?m)^HIST_ALPHA$"
+      },
+      {
+        "name": "tab-completion-file",
+        "sequence": [
+          {
+            "command": "printf 'WIDGET_OK\\n' > sample_widget.txt"
+          },
+          {
+            "keys": "cat sample_wid<Tab>",
+            "wait": "redraw"
+          },
+          {
+            "keys": "<CR>",
+            "wait": "prompt"
+          }
+        ],
+        "expect": "(?m)^WIDGET_OK$",
+        "expect_file": "sample_widget.txt"
+      },
+      {
+        "name": "directory-jump-picker",
+        "sequence": [
+          {
+            "command": "mkdir -p jump-target && cd jump-target"
+          },
+          {
+            "command": "pwd"
+          },
+          {
+            "command": "cd .."
+          },
+          {
+            "keys": "<Alt+J>",
+            "wait": "redraw"
+          },
+          {
+            "keys": "jump-target<CR>",
+            "wait": "redraw"
+          },
+          {
+            "keys": "<CR>",
+            "wait": "prompt"
+          },
+          {
+            "command": "pwd"
+          },
+          {
+            "command": "cd .."
+          }
+        ],
+        "expect": [
+          "Jump to directory",
+          "jump-target"
+        ]
+      },
+      {
+        "name": "native-prompt-toggle",
+        "sequence": [
+          {
+            "control": "/editor prompt native"
+          },
+          {
+            "command": "printf 'NATIVE_PROMPT_OK\\n'"
+          },
+          {
+            "control": "/editor prompt shell"
+          }
+        ],
+        "expect": [
+          "prompt Native",
+          "(?m)^NATIVE_PROMPT_OK$"
+        ]
+      }
+    ],
+    "pure": [
+      "shell",
+      "editor"
+    ],
+    "ai": [
+      {
+        "name": "model-list",
+        "control": "/model list",
+        "reject": "(?i)panic",
+        "operation": "/model",
+        "expect": "Available models"
+      },
+      {
+        "name": "ask-general",
+        "control": "/ask In one short sentence, what does the POSIX pipe operator do?",
+        "reject": "(?i)panic|<channel\\|>|<\\|channel>",
+        "inference": "primary",
+        "reply_matches": [
+          "stdout|standard output",
+          "stdin|standard input"
+        ]
+      },
+      {
+        "name": "ask-host-facts",
+        "control": "/ask How much RAM and what CPU does this machine have? Keep it brief.",
+        "reject": "(?i)panic|<channel\\|>|<\\|channel>",
+        "inference": "primary",
+        "inventory_sources": 2,
+        "reply_matches": [
+          "ram|memory|gib",
+          "cpu|processor|ryzen|intel|amd|arm|xeon|core"
+        ],
+        "verify_inventory": true
+      },
+      {
+        "name": "ask-workspace-write-and-cancel",
+        "sequence": [
+          {
+            "control": "/ask Propose a new file hello-weft.txt containing exactly \"Hello from Weft\" using propose_patch. Do not run a command.",
+            "inference": "primary",
+            "review": "patch"
+          },
+          {
+            "control": "/cancel",
+            "operation": "/cancel"
+          }
+        ],
+        "expect": "Proposal or patch cleared",
+        "reject": "(?i)panic|<channel\\|>|<\\|channel>"
+      },
+      {
+        "name": "fix-failed-command",
+        "sequence": [
+          {
+            "command": "cat missing_file_for_fix.txt"
+          },
+          {
+            "control": "/fix",
+            "inference": "primary",
+            "verify_absence": true,
+            "reply_matches": [
+              "missing_file_for_fix\\.txt",
+              "absent|\\bmissing\\b|not exist|not found|no such|doesn.t exist|cannot find|could not find"
+            ]
+          }
+        ],
+        "reject": "(?i)panic|<channel\\|>|<\\|channel>"
+      },
+      {
+        "name": "ctrl-g-ai-shortcut",
+        "sequence": [
+          {
+            "keys": "<Ctrl+G>",
+            "wait": "redraw"
+          },
+          {
+            "keys": "What is the basename of the current working directory? One short line.<CR>",
+            "wait": "control",
+            "operation": "/ask",
+            "inference": "primary",
+            "reply_matches": [
+              "{basename}"
+            ]
+          }
+        ],
+        "reject": "(?i)panic|<channel\\|>|<\\|channel>"
+      },
+      "planning"
+    ],
+    "full": [
+      "shell",
+      "editor",
+      "ai"
+    ],
+    "worker": [
+      {
+        "name": "worker-selection",
+        "control": "/worker test",
+        "inference": "worker",
+        "expect": "Worker test passed"
+      }
+    ],
+    "workflow": [
+      {
+        "name": "create-and-verify",
+        "control": "/ask Use propose_patch to create hello-weft.txt with exactly the 15 characters \"Hello from Weft\", no quotes or newline. Use empty old_text.",
+        "reject": "(?i)panic|<channel\\|>|<\\|channel>",
+        "inference": "primary",
+        "review": "patch",
+        "fixture": "create"
+      },
+      {
+        "name": "edit-and-verify",
+        "control": "/ask Use propose_patch to replace \"Hello from Weft\" in hello-weft.txt with \"Hello again from Weft\". No quotes or newline.",
+        "reject": "(?i)panic|<channel\\|>|<\\|channel>",
+        "inference": "primary",
+        "review": "patch",
+        "fixture": "edit"
+      }
+    ],
+    "guided": [
+      "ai",
+      "worker",
+      "workflow"
+    ],
+    "planning": [
+      {
+        "name": "plan-task-question-and-cancel",
+        "sequence": [
+          {
+            "control": "/plan Create a minimal demo in this directory. Use exactly two steps, one for greet.sh and one for README.md. Include the filename in each step title.",
+            "inference": "primary",
+            "review": "plan",
+            "plan_route": "greeting"
+          },
+          {
+            "control": "/ask @task What is the current plan step? Include its filename.",
+            "inference": "primary",
+            "verify_focus": true
+          },
+          {
+            "control": "/plan cancel",
+            "operation": "/plan"
+          }
+        ],
+        "reject": "(?i)panic|<channel\\|>|<\\|channel>",
+        "expect": "Plan cleared"
+      }
+    ],
+    "investigate": [
+      {
+        "name": "installed-packages",
+        "control": "/ask How many packages do I have installed?",
+        "inference": "primary",
+        "measurement": "packages",
+        "reject": "(?i)panic|<channel\\|>|<\\|channel>"
+      },
+      {
+        "name": "root-capacity",
+        "control": "/ask Show my root filesystem usage",
+        "inference": "primary",
+        "measurement": "filesystem",
+        "reject": "(?i)panic|<channel\\|>|<\\|channel>"
+      },
+      {
+        "name": "top-cpu",
+        "control": "/ask Show my top 3 processes by CPU",
+        "inference": "primary",
+        "measurement": "processes",
+        "reject": "(?i)panic|<channel\\|>|<\\|channel>"
+      },
+      {
+        "name": "top-memory",
+        "control": "/ask Show my top 3 processes by memory",
+        "inference": "primary",
+        "measurement": "processes",
+        "reject": "(?i)panic|<channel\\|>|<\\|channel>"
+      },
+      {
+        "name": "boot-counts",
+        "control": "/ask Show my boot error and warning counts",
+        "inference": "primary",
+        "measurement": "boot",
+        "reject": "(?i)panic|<channel\\|>|<\\|channel>"
+      },
+      {
+        "name": "temperatures",
+        "control": "/ask Show my hardware temperatures",
+        "inference": "primary",
+        "measurement": "thermal",
+        "reject": "(?i)panic|<channel\\|>|<\\|channel>"
+      }
+    ]
+  }
+}

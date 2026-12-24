@@ -1,0 +1,72 @@
+#!/bin/sh
+# Assemble local Linux archives from an explicit file list. Never copy a
+# working directory, HOME, generated settings or captured sessions.
+set -eu
+cd "$(dirname "$0")/.."
+. ./scripts/toolchain.sh
+case "$#:$*" in
+    0:) ./scripts/build --release --standalone; ./scripts/build --release ;;
+    1:--check) ;; # Exercise the two binaries built by scripts/check.
+    *) echo "Usage: ./scripts/package [--check]" >&2; exit 2 ;;
+esac
+target=${CARGO_TARGET_DIR:-target}
+version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+triple=x86_64-unknown-linux-gnu
+rustc -vV | grep -qx "host: $triple" || { echo "Expected $triple" >&2; exit 1; }
+python3 scripts/notices.py --check
+python3 - ./weft "$target/release/weft-standalone" <<'PY'
+import os
+from pathlib import Path
+import sys
+
+home = Path.home()
+roots = (Path.cwd().parent, Path(os.environ.get("CARGO_HOME") or home / ".cargo"), home)
+prefixes = {
+    os.fsencode(root) + b"/"
+    for path in roots
+    for root in (path.absolute(), path.resolve())
+    if root != root.parent
+}
+for filename in sys.argv[1:]:
+    binary = Path(filename).read_bytes()
+    if any(prefix in binary for prefix in prefixes):
+        sys.exit(f"Local build path embedded in {Path(filename).name}. Rebuild with ./scripts/build --release.")
+PY
+stage=$(mktemp -d "$(realpath "$target")/.weft-package.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+mkdir "$stage/out" "$stage/home" "$stage/test"
+
+archive() {
+    name="$1-$version-$triple"
+    mkdir "$stage/$name"
+    install -m755 "$2" "$stage/$name/weft"
+    install -m644 LICENSE THIRD_PARTY_NOTICES.txt docs/quickstart.md "$stage/$name/"
+    tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode='u+rwX,go+rX,go-w' \
+        -C "$stage" -czf "$stage/out/$name.tar.gz" "$name"
+    tar -C "$stage/test" -xzf "$stage/out/$name.tar.gz"
+    bin="$stage/test/$name/weft"
+    cmp "$2" "$bin"
+    for file in LICENSE THIRD_PARTY_NOTICES.txt quickstart.md; do
+        cmp "$stage/$name/$file" "$stage/test/$name/$file"
+    done
+    [ "$("$bin" --version)" = "weft $version" ]
+    "$bin" --help | grep -Fq -- "$3"
+    # The packaged shell expands $1 in the smoke test.
+    # shellcheck disable=SC2016
+    result=$(env -i HOME="$stage/home" PATH=/usr/bin:/bin "$bin" --clean --offline \
+        -c 'printf "%s" "$1"' weft smoke)
+    [ "$result" = smoke ]
+}
+archive weft ./weft --allow-cloud
+archive weft-standalone "$target/release/weft-standalone" 'Standalone build'
+(cd "$stage/out" && sha256sum ./*.tar.gz > SHA256SUMS && sha256sum -c SHA256SUMS)
+if [ "$#" -eq 0 ]; then
+    dest="$target/dist/weft-$version-$triple"
+    mkdir -p "$target/dist"
+    if [ -e "$dest" ]; then
+        echo "Move the existing $dest before packaging another build." >&2
+        exit 1
+    fi
+    mv -T "$stage/out" "$dest"
+    echo "Local archives and SHA256SUMS in $dest"
+fi

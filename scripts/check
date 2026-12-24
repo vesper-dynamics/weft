@@ -1,0 +1,63 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+. ./scripts/toolchain.sh
+case "$#:$*" in
+    0:|1:--release) ;;
+    *) echo "Usage: ./scripts/check [--release]" >&2; exit 2 ;;
+esac
+unset WEFT_TEST_RELEASE WEFT_TEST_STANDALONE
+cargo fmt --all --check
+python3 scripts/architecture.py
+python3 scripts/context.py --check
+python3 scripts/development-test.py
+cargo check --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo clippy -p weft-shell --no-default-features --all-targets --locked -- -D warnings
+RUSTDOCFLAGS="${RUSTDOCFLAGS:-} -D warnings" cargo doc --workspace --locked --no-deps
+cargo test --workspace --locked
+cargo test --locked -p weft-shell --no-default-features
+cargo build --workspace --locked
+python3 scripts/notices.py --check
+
+# Never run tests against a stale binary. Once built, exercise independent
+# suites even after a failure and return a nonzero status for the entire run.
+failed=""
+run_suites() {
+    profile=$1
+    shift
+    for suite in "$@"; do
+        echo "== $profile / $suite =="
+        python3 "scripts/$suite.py" || failed="$failed $profile/$suite"
+    done
+}
+terminal_suites() {
+    run_suites "$1" ownership-test
+    if [ -x /usr/bin/tmux ]; then run_suites "$1" tmux-test; fi
+    if [ -n "${WEFT_GRAPHICS_CHECK:-}" ]; then run_suites "$1" graphics-test; fi
+}
+all_suites() {
+    run_suites "$1" bash-compat shell-independence pty-test startup-test editor-test atuin-test help-test \
+        ui-test trace-test providers-test inspection-test replay-test followup-test \
+        auto-session-test
+    terminal_suites "$1"
+}
+
+all_suites debug
+if [ "$#" -gt 0 ]; then
+    cargo test --release --locked -p weft-shell --no-default-features
+    ./scripts/build --release --standalone
+    export WEFT_TEST_STANDALONE=1
+    run_suites standalone bash-compat shell-independence editor-test atuin-test help-test ui-test auto-session-test
+    terminal_suites standalone
+    unset WEFT_TEST_STANDALONE
+    cargo test --workspace --release --locked
+    ./scripts/build --release
+    export WEFT_TEST_RELEASE=1 WEFT_TEST_STRESS=1 WEFT_TEST_SUSPEND=1
+    all_suites release
+    ./scripts/package --check || failed="$failed release/package"
+fi
+if [ -n "$failed" ]; then
+    echo "Failed suites:$failed" >&2
+    exit 1
+fi

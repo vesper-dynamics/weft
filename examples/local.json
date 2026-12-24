@@ -1,0 +1,27 @@
+{
+  "default": "primary",
+  "providers": {
+    "primary": {
+      "url": "http://127.0.0.1:11434/v1",
+      "model": "gemma4:12b",
+      "context_tokens": 32768,
+      "context_bytes": 16000,
+      "operations": {
+        "plan": { "output_tokens": 3072 },
+        "file_plan": { "output_tokens": 1024 },
+        "plan_retry": { "output_tokens": 1024 },
+        "diagnostic": { "output_tokens": 768 }
+      }
+    }
+  },
+  "limits": { "generation_tokens": 4096 },
+  "timeout_seconds": 180,
+  "evidence_worker": {
+    "url": "http://127.0.0.1:18974/v1",
+    "model": "qwen3:4b-instruct",
+    "context_tokens": 65536,
+    "context_bytes": 65536,
+    "output_tokens": 1024,
+    "timeout_seconds": 120
+  }
+}
