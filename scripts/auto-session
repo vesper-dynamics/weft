@@ -1,0 +1,755 @@
+#!/usr/bin/env python3
+"""Automated live PTY session runner for Weft.
+
+Drives Weft in a real PTY just like a human workstation session:
+- Records private logs/session-auto-.../ with debug.jsonl, trace.jsonl,
+  terminal.cast (asciinema v2, zero third-party deps), terminal.log, and report.json.
+- Runs all shell commands and file writes inside a clean run directory under
+  XDG Documents (XDG_DOCUMENTS_DIR, user-dirs.dirs, or ~/Documents).
+- Synchronizes on Weft's real prompt-ready and redraw sequences instead of
+  brittle sleeps, so fast shell commands and slow live LLM replies both work.
+"""
+import argparse
+from datetime import datetime, timezone
+import fcntl
+import json
+import os
+from pathlib import Path
+import pty
+import re
+import select
+import shutil
+import signal
+import struct
+import sys
+import tempfile
+import termios
+import time
+
+import session_evidence as evidence
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_SCENARIOS = Path(__file__).with_name("auto-session-scenarios.json")
+
+START = b"\x1b[?2004h"
+FINISH = b"\r\n\x1b[J"
+FRAME_BEGIN = b"\x1b[?2026h\x1b[?25l\r\x1b[J"
+FRAME_END = b"\x1b[?25h\x1b[?2026l"
+SYNC_END = b"\x1b[?2026l"
+
+ANSI_RE = re.compile(
+    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|P.*?\x1b\\|[@-_])",
+    re.S,
+)
+
+KEY_TOKENS = {
+    "<CR>": "\r",
+    "<LF>": "\n",
+    "<Tab>": "\t",
+    "<Esc>": "\x1b",
+    "<BS>": "\x7f",
+    "<Up>": "\x1b[A",
+    "<Down>": "\x1b[B",
+    "<Right>": "\x1b[C",
+    "<Left>": "\x1b[D",
+    "<Home>": "\x1b[H",
+    "<End>": "\x1b[F",
+    "<F1>": "\x1bOP",
+    "<F2>": "\x1bOQ",
+    "<Ctrl+C>": "\x03",
+    "<Ctrl+D>": "\x04",
+    "<Ctrl+F>": "\x06",
+    "<Ctrl+G>": "\x07",
+    "<Ctrl+K>": "\x0b",
+    "<Ctrl+L>": "\x0c",
+    "<Ctrl+R>": "\x12",
+    "<Ctrl+S>": "\x13",
+    "<Ctrl+U>": "\x15",
+    "<Ctrl+W>": "\x17",
+    "<Ctrl+X>": "\x18",
+    "<Ctrl+Y>": "\x19",
+    "<Ctrl+Z>": "\x1a",
+    "<Alt+J>": "\x1bj",
+    "<Alt+K>": "\x1bk",
+    "<Alt+O>": "\x1bo",
+    "<Alt+Q>": "\x1bq",
+    "<Alt+T>": "\x1bt",
+}
+TOKEN_RE = re.compile("|".join(re.escape(k) for k in KEY_TOKENS))
+
+
+def clean(data: bytes) -> str:
+    text = ANSI_RE.sub("", data.decode("utf-8", "replace"))
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def expand_keys(text: str) -> str:
+    return TOKEN_RE.sub(lambda m: KEY_TOKENS[m.group(0)], text)
+
+
+def resolve_xdg_documents(env=None) -> Path:
+    """Resolve XDG Documents without invoking external processes."""
+    env = os.environ if env is None else env
+    home = Path(env.get("HOME") or str(Path.home())).expanduser()
+
+    direct = env.get("XDG_DOCUMENTS_DIR", "").strip()
+    if direct:
+        return Path(direct).expanduser()
+
+    xdg_config = Path(env.get("XDG_CONFIG_HOME") or (home / ".config")).expanduser()
+    user_dirs = xdg_config / "user-dirs.dirs"
+    if user_dirs.is_file():
+        try:
+            for raw_line in user_dirs.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = raw_line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if line.startswith("XDG_DOCUMENTS_DIR="):
+                    value = line.split("=", 1)[1].strip()
+                    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                        value = value[1:-1]
+                    value = value.replace("$HOME", str(home)).replace("${HOME}", str(home))
+                    if value:
+                        return Path(value).expanduser()
+        except OSError:
+            pass
+
+    return home / "Documents"
+
+
+def default_binary() -> Path:
+    candidates = [
+        ROOT / "weft",
+        Path(os.getenv("CARGO_TARGET_DIR", ROOT / "target")) / "debug/weft",
+        Path(os.getenv("CARGO_TARGET_DIR", ROOT / "target")) / "release/weft",
+    ]
+    for path in candidates:
+        if path.is_file() and os.access(path, os.X_OK):
+            return path.resolve()
+    return (ROOT / "weft").resolve()
+
+
+def resolve_binary(raw: str) -> Path:
+    if "/" in raw:
+        return Path(raw).expanduser().resolve()
+    found = shutil.which(raw)
+    return Path(found).resolve() if found else Path(raw).resolve()
+
+
+class PtyRunner:
+    def __init__(self, argv, cwd: Path, env: dict, cols: int, rows: int, mirror: bool):
+        self.argv = argv
+        self.cwd = cwd
+        self.cols = cols
+        self.rows = rows
+        self.mirror = mirror
+        self.started = time.monotonic()
+        self.raw = bytearray()
+        self.events = []
+        self.closed = False
+
+        pid, fd = pty.fork()
+        if pid == 0:
+            try:
+                os.chdir(str(cwd))
+                os.execvpe(argv[0], argv, env)
+            except Exception as exc:
+                sys.stderr.write(f"auto-session launch error: {exc}\n")
+                sys.stderr.flush()
+                os._exit(127)
+        self.pid = pid
+        self.fd = fd
+        self.resize(cols, rows)
+
+    def resize(self, cols: int, rows: int):
+        self.cols = max(20, cols)
+        self.rows = max(8, rows)
+        try:
+            fcntl.ioctl(
+                self.fd,
+                termios.TIOCSWINSZ,
+                struct.pack("HHHH", self.rows, self.cols, 0, 0),
+            )
+        except OSError:
+            pass
+
+    def _record(self, kind: str, data: str):
+        self.events.append([round(time.monotonic() - self.started, 6), kind, data])
+
+    def read_once(self, wait_s: float) -> bool:
+        if self.closed:
+            return False
+        try:
+            ready, _, _ = select.select([self.fd], [], [], max(0.0, wait_s))
+        except InterruptedError:
+            return True
+        if not ready:
+            return True
+        try:
+            chunk = os.read(self.fd, 65536)
+        except OSError:
+            self.closed = True
+            return False
+        if not chunk:
+            self.closed = True
+            return False
+        self.raw.extend(chunk)
+        text = chunk.decode("utf-8", "replace")
+        self._record("o", text)
+        if self.mirror:
+            try:
+                sys.stdout.buffer.write(chunk)
+                sys.stdout.buffer.flush()
+            except OSError:
+                pass
+        return True
+
+    def drain_idle(self, idle_s: float = 0.06, max_s: float = 0.5):
+        deadline = time.monotonic() + max_s
+        last_len = len(self.raw)
+        quiet_until = time.monotonic() + idle_s
+        while time.monotonic() < deadline and not self.closed:
+            remaining = min(quiet_until - time.monotonic(), deadline - time.monotonic())
+            if remaining <= 0:
+                break
+            if not self.read_once(min(0.02, remaining)):
+                break
+            if len(self.raw) != last_len:
+                last_len = len(self.raw)
+                quiet_until = time.monotonic() + idle_s
+
+    def wait_for(self, needle: bytes, start_offset: int, timeout: float, label: str) -> int:
+        deadline = time.monotonic() + timeout
+        while True:
+            idx = self.raw.find(needle, start_offset)
+            if idx >= 0:
+                return idx + len(needle)
+            if self.closed:
+                raise RuntimeError(f"shell exited while waiting for {label}")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"timed out after {timeout:.1f}s waiting for {label}")
+            self.read_once(min(0.05, remaining))
+
+    def wait_prompt(self, start_offset: int, timeout: float):
+        after_start = self.wait_for(START, start_offset, timeout, "next prompt")
+        return self.wait_for(FRAME_END, after_start, min(timeout, 10.0), "prompt frame")
+
+    def wait_control(self, start_offset: int, timeout: float):
+        after_finish = self.wait_for(FINISH, start_offset, min(timeout, 10.0), "command commit")
+        after_begin = self.wait_for(FRAME_BEGIN, after_finish, timeout, "control completion")
+        return self.wait_for(FRAME_END, after_begin, min(timeout, 10.0), "control redraw")
+
+    def wait_redraw(self, start_offset: int, timeout: float):
+        pos = self.wait_for(SYNC_END, start_offset, timeout, "editor redraw")
+        self.drain_idle(idle_s=0.04, max_s=0.2)
+        return pos
+
+    def write_bytes(self, data: bytes, pace: float = 0.0):
+        if pace <= 0:
+            self._write_all(data)
+            return
+        text = data.decode("utf-8", "replace")
+        i = 0
+        while i < len(text):
+            if text[i] == "\x1b":
+                # Keep escape sequences atomic so Weft never splits an Esc token.
+                m = ANSI_RE.match(text, i)
+                chunk = m.group(0) if m else text[i : i + 2]
+                i += len(chunk)
+            else:
+                chunk = text[i]
+                i += 1
+            self._write_all(chunk.encode("utf-8"))
+            self.drain_idle(idle_s=pace, max_s=pace)
+
+    def _write_all(self, data: bytes):
+        self._record("i", data.decode("utf-8", "replace"))
+        view = memoryview(data)
+        while view:
+            _, writable, _ = select.select([], [self.fd], [], 2.0)
+            if not writable:
+                raise TimeoutError("timed out writing to PTY")
+            written = os.write(self.fd, view)
+            view = view[written:]
+
+    def close(self):
+        if not self.closed:
+            try:
+                self._write_all(b"exit\r")
+                deadline = time.monotonic() + 1.5
+                while time.monotonic() < deadline and not self.closed:
+                    if not self.read_once(0.05):
+                        break
+            except Exception:
+                pass
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                got, _ = os.waitpid(self.pid, os.WNOHANG)
+                if got:
+                    break
+            except ChildProcessError:
+                break
+            try:
+                os.killpg(self.pid, sig)
+            except ProcessLookupError:
+                break
+            until = time.monotonic() + (0.4 if sig == signal.SIGTERM else 0.25)
+            while time.monotonic() < until:
+                try:
+                    got, _ = os.waitpid(self.pid, os.WNOHANG)
+                    if got:
+                        break
+                except ChildProcessError:
+                    break
+                time.sleep(0.025)
+        try:
+            os.waitpid(self.pid, 0)
+        except ChildProcessError:
+            pass
+        try:
+            os.close(self.fd)
+        except OSError:
+            pass
+        self.closed = True
+
+
+def format_template(text: str, ctx: dict) -> str:
+    return text.replace("{workdir}", ctx["workdir"]).replace("{documents}", ctx["documents"])
+
+
+def execute_action(runner: PtyRunner, action: dict, ctx: dict, pace: float, default_timeout: float):
+    timeout = float(action.get("timeout", default_timeout))
+    if "delay" in action and not any(k in action for k in ("command", "control", "keys")):
+        deadline = time.monotonic() + float(action["delay"])
+        while time.monotonic() < deadline and not runner.closed:
+            runner.read_once(min(0.05, deadline - time.monotonic()))
+        return
+
+    if "command" in action:
+        text = format_template(action["command"], ctx)
+        if text:
+            runner.write_bytes(text.encode("utf-8"), pace=pace)
+            runner.drain_idle(idle_s=0.04, max_s=0.25)
+        cursor = len(runner.raw)
+        runner.write_bytes(b"\r", pace=0.0)
+        runner.wait_prompt(cursor, timeout)
+    elif "control" in action:
+        text = format_template(action["control"], ctx)
+        if text:
+            runner.write_bytes(text.encode("utf-8"), pace=pace)
+            runner.drain_idle(idle_s=0.04, max_s=0.25)
+        cursor = len(runner.raw)
+        runner.write_bytes(b"\r", pace=0.0)
+        runner.wait_control(cursor, timeout)
+    elif "keys" in action:
+        expanded = expand_keys(format_template(action["keys"], ctx))
+        wait_mode = action.get("wait", "redraw")
+        cursor = len(runner.raw)
+        key_pace = float(action.get("pace", pace))
+        runner.write_bytes(expanded.encode("utf-8"), pace=key_pace)
+        if wait_mode == "prompt":
+            runner.wait_prompt(cursor, timeout)
+        elif wait_mode == "control":
+            runner.wait_control(cursor, timeout)
+        elif wait_mode == "redraw":
+            runner.wait_redraw(cursor, timeout)
+        elif wait_mode == "none":
+            pass
+        else:
+            raise ValueError(f"unknown wait mode: {wait_mode!r}")
+    else:
+        raise ValueError(f"action missing command/control/keys/delay: {action!r}")
+
+    if "delay" in action:
+        deadline = time.monotonic() + float(action["delay"])
+        while time.monotonic() < deadline and not runner.closed:
+            runner.read_once(min(0.05, deadline - time.monotonic()))
+
+
+def check_assertions(step: dict, raw_slice: bytes, workdir: Path, ctx: dict):
+    cleaned = clean(raw_slice)
+    expects = step.get("expect", [])
+    if isinstance(expects, str):
+        expects = [expects]
+    for pattern in expects:
+        rendered = format_template(pattern, ctx)
+        if not re.search(rendered, cleaned, re.M):
+            raise AssertionError(f"expected pattern not matched: {rendered!r}")
+
+    expect_raw = step.get("expect_raw", [])
+    if isinstance(expect_raw, str):
+        expect_raw = [expect_raw]
+    for pattern in expect_raw:
+        if not re.search(pattern.encode("utf-8"), raw_slice, re.M):
+            raise AssertionError(f"expected raw pattern not matched: {pattern!r}")
+
+    rejects = step.get("reject", [])
+    if isinstance(rejects, str):
+        rejects = [rejects]
+    for pattern in rejects:
+        rendered = format_template(pattern, ctx)
+        if re.search(rendered, cleaned, re.M):
+            raise AssertionError(f"rejected pattern observed: {rendered!r}")
+
+    expect_files = step.get("expect_file", [])
+    if isinstance(expect_files, str):
+        expect_files = [expect_files]
+    for rel in expect_files:
+        target = (workdir / format_template(rel, ctx)).resolve()
+        if not target.is_relative_to(workdir.resolve()):
+            raise AssertionError(f"expect_file escapes workdir: {rel!r}")
+        if not target.exists():
+            raise AssertionError(f"expected file not created in workdir: {rel!r}")
+
+
+def step_count(steps):
+    return "1 step" if len(steps) == 1 else f"{len(steps)} steps"
+
+
+def load_steps(cases_path: Path, preset: str):
+    data = json.loads(cases_path.read_text(encoding="utf-8"))
+    if isinstance(data, list):
+        return data, "custom"
+    if not isinstance(data, dict) or "presets" not in data:
+        raise ValueError("scenarios file must be a JSON array or an object with 'presets'")
+    presets = data["presets"]
+    if preset not in presets:
+        available = ", ".join(sorted(presets))
+        raise ValueError(f"unknown preset {preset!r} (available: {available})")
+
+    def flatten(name, seen):
+        if name in seen:
+            raise ValueError(f"cyclic preset reference: {name}")
+        seen = seen | {name}
+        entry = presets[name]
+        steps = []
+        for item in entry:
+            if isinstance(item, str):
+                steps.extend(flatten(item, seen))
+            else:
+                steps.append(item)
+        return steps
+
+    return flatten(preset, set()), preset
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(
+        description="Run an automated live Weft PTY session and record debug/trace/cast artifacts."
+    )
+    parser.add_argument(
+        "--preset",
+        default="full",
+        help="Scenario preset from scenarios file (pure, ai, worker, workflow, guided, planning, investigate, full; default: full)",
+    )
+    parser.add_argument(
+        "--cases",
+        default=str(DEFAULT_SCENARIOS),
+        help="Path to JSON scenario file (preset bundle or flat list of steps)",
+    )
+    parser.add_argument(
+        "--binary",
+        default=None,
+        help="Path to weft executable (default: ./weft or target/debug/weft)",
+    )
+    parser.add_argument(
+        "--arg",
+        action="append",
+        default=[],
+        help="Extra startup argument to pass to weft (repeatable)",
+    )
+    parser.add_argument(
+        "--workdir",
+        default=None,
+        help="Override working directory for writes (default: <XDG Documents>/weft-auto-session/<run>)",
+    )
+    parser.add_argument(
+        "--logs-dir",
+        default=str(ROOT / "logs"),
+        help="Parent directory for private session logs (default: ./logs)",
+    )
+    parser.add_argument("--cols", type=int, default=None, help="PTY columns (default: current terminal or 110)")
+    parser.add_argument("--rows", type=int, default=None, help="PTY rows (default: current terminal or 32)")
+    parser.add_argument("--pace", type=float, default=0.0, help="Optional per-character typing delay in seconds")
+    parser.add_argument("--timeout", type=float, default=15.0, help="Default timeout for shell/editor steps")
+    parser.add_argument("--ai-timeout", type=float, default=120.0, help="Default timeout for /ask, /fix, /plan steps")
+    parser.add_argument("--quiet", action="store_true", help="Do not mirror live PTY output to stdout")
+    parser.add_argument("--fail-fast", action="store_true", help="Stop on the first failed step")
+    parser.add_argument("--measurement-role", choices=["primary", "worker"], default="primary",
+                        help="Require this role on direct measurements (does not change Weft routing)")
+    parser.add_argument("--expect-model", help="Require this primary model ID on traced inference steps")
+    parser.add_argument("--expect-worker", help="Require this worker model ID on traced worker steps")
+    parser.add_argument("--no-trace", action="store_true", help="Do not pass --trace to weft")
+    parser.add_argument("--list-presets", action="store_true", help="List available presets and exit")
+    parser.add_argument("extra", nargs=argparse.REMAINDER, help="Extra args for weft after --")
+    args = parser.parse_args(argv)
+    if args.extra and args.extra[0] == "--":
+        args.extra = args.extra[1:]
+    return args
+
+
+def write_cast(path: Path, cols: int, rows: int, title: str, shell_path: str, events: list):
+    header = {
+        "version": 2,
+        "width": cols,
+        "height": rows,
+        "timestamp": int(time.time()),
+        "title": title,
+        "env": {"TERM": os.environ.get("TERM", "xterm-256color"), "SHELL": shell_path},
+    }
+    with path.open("w", encoding="utf-8") as fh:
+        fh.write(json.dumps(header, ensure_ascii=False) + "\n")
+        for ev in events:
+            fh.write(json.dumps(ev, ensure_ascii=False) + "\n")
+
+
+def main(argv=None) -> int:
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    cases_path = Path(args.cases).expanduser().resolve()
+
+    if args.list_presets:
+        data = json.loads(cases_path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and "presets" in data:
+            for name in sorted(data["presets"]):
+                steps, _ = load_steps(cases_path, name)
+                print(f"{name:12s} ({step_count(steps)})")
+        else:
+            print("custom (flat scenario list)")
+        return 0
+
+    steps, preset_label = load_steps(cases_path, args.preset)
+    fixtures = any("fixture" in step for step in steps)
+    if fixtures and args.workdir:
+        sys.exit("the guarded patch workflow requires a fresh run directory")
+    for step in steps:
+        for action in step.get("sequence", [step]):
+            if "measurement" in action:
+                action["inference"] = args.measurement_role
+    roles = {action.get("inference") for step in steps for action in step.get("sequence", [step])}
+    if (args.expect_worker and "worker" not in roles) or (args.expect_model and "primary" not in roles):
+        sys.exit("selected scenarios do not exercise the requested model role")
+    if args.no_trace and (args.expect_model or args.expect_worker):
+        sys.exit("model identity checks require tracing")
+    binary = resolve_binary(args.binary) if args.binary else default_binary()
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        sys.stderr.write(f"Weft binary not found or not executable: {binary}\n")
+        sys.stderr.write("Run ./scripts/build (or cargo build --workspace) first, or pass --binary PATH.\n")
+        return 2
+
+    weft_args = [*args.arg, *args.extra]
+    if any(flag in ("--debug", "--trace") for flag in weft_args):
+        sys.stderr.write("auto-session supplies --debug and --trace automatically\n")
+        return 2
+
+    term_size = shutil.get_terminal_size((110, 32))
+    cols = args.cols if args.cols is not None else term_size.columns
+    rows = args.rows if args.rows is not None else term_size.lines
+
+    # Private 0700/0600 recording directory, matching scripts/record-session.
+    previous_umask = os.umask(0o077)
+    logs_parent = Path(args.logs_dir).expanduser().resolve()
+    logs_parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    run_dir = Path(tempfile.mkdtemp(prefix=f"session-auto-{stamp}-", dir=str(logs_parent)))
+    os.chmod(run_dir, 0o700)
+
+    # Restore normal umask for the XDG Documents workdir and spawned Weft process.
+    os.umask(previous_umask)
+    documents_dir = resolve_xdg_documents()
+    if args.workdir:
+        workdir = Path(args.workdir).expanduser().resolve()
+    else:
+        workdir = (documents_dir / "weft-auto-session" / run_dir.name).resolve()
+    workdir.mkdir(mode=0o700, parents=True, exist_ok=bool(args.workdir))
+
+    debug_path = run_dir / "debug.jsonl"
+    trace_path = run_dir / "trace.jsonl"
+    cast_path = run_dir / "terminal.cast"
+    log_path = run_dir / "terminal.log"
+    report_path = run_dir / "report.json"
+
+    launch_argv = [str(binary), "--debug", str(debug_path)]
+    if not args.no_trace:
+        launch_argv.extend(["--trace", str(trace_path)])
+    launch_argv.extend(weft_args)
+
+    env = os.environ.copy()
+    env.setdefault("TERM", "xterm-256color")
+    env.setdefault("XDG_CONFIG_HOME", str(Path.home() / ".config"))
+    env["XDG_STATE_HOME"] = str(workdir / ".state")
+    env["XDG_CACHE_HOME"] = str(workdir / ".cache")
+    env["HISTFILE"] = str(workdir / ".bash_history")
+    env.pop("ATUIN_SESSION", None)
+    env["WEFT_AUTO_WORKDIR"] = str(workdir)
+    env["XDG_DOCUMENTS_DIR"] = str(documents_dir)
+
+    print(f"auto-session · preset={preset_label} · {step_count(steps)}", flush=True)
+    print(f"  binary  : {binary}", flush=True)
+    print(f"  workdir : {workdir}", flush=True)
+    print(f"  logs    : {run_dir}", flush=True)
+    if fixtures:
+        print("  approved fixture · create and edit hello-weft.txt with fixed contents", flush=True)
+    if not args.quiet:
+        print("─" * min(cols, 72), flush=True)
+
+    ctx = {"workdir": str(workdir), "documents": str(documents_dir)}
+    runner = PtyRunner(launch_argv, workdir, env, cols, rows, mirror=not args.quiet)
+
+    prev_winch = None
+    if not args.quiet and hasattr(signal, "SIGWINCH"):
+        def on_winch(_sig, _frame):
+            sz = shutil.get_terminal_size((cols, rows))
+            runner.resize(sz.columns, sz.rows)
+        prev_winch = signal.signal(signal.SIGWINCH, on_winch)
+
+    results = []
+    startup_error = ""
+    try:
+        runner.wait_prompt(0, max(args.timeout, 15.0))
+    except Exception as exc:
+        startup_error = str(exc)
+
+    if startup_error:
+        results.append({
+            "name": "startup",
+            "status": "failed",
+            "elapsed_s": round(time.monotonic() - runner.started, 3),
+            "error": startup_error,
+        })
+    else:
+        for step in steps:
+            name = step.get("name", f"step-{len(results) + 1}")
+            step_start = time.monotonic()
+            before = len(runner.raw)
+            operations = []
+
+            def execute(action):
+                is_ai = action.get("inference") or action.get("control", "").startswith(
+                    ("/ask", "/plan", "/fix", "/adapt", "/explain", "/worker test"))
+                timeout = step.get("timeout", args.ai_timeout if is_ai else args.timeout)
+                offsets = evidence.position(debug_path), evidence.position(trace_path)
+                cursor = len(runner.raw)
+                execute_action(runner, action, ctx, args.pace, float(timeout))
+                if "inference" in action or "operation" in action:
+                    evidence.verify(action, debug_path, trace_path, offsets, args, operations, workdir,
+                                    clean(bytes(runner.raw[cursor:])))
+
+            status = "passed"
+            error = ""
+            try:
+                for action in step.get("sequence", [step]):
+                    execute(action)
+                if "fixture" in step:
+                    if not operations or operations[-1]["review"] != "patch":
+                        raise AssertionError("no validated pending patch")
+                    evidence.approve_fixture(step, execute, workdir)
+                check_assertions(step, bytes(runner.raw[before:]), workdir, ctx)
+            except Exception as exc:
+                status = "failed"
+                error = str(exc)
+                # If a timeout left a running command/request, try Ctrl+C to recover the prompt.
+                if isinstance(exc, TimeoutError) and not runner.closed:
+                    try:
+                        rec_cursor = len(runner.raw)
+                        runner.write_bytes(b"\x03", pace=0.0)
+                        runner.drain_idle(idle_s=0.15, max_s=1.0)
+                        if START not in runner.raw[rec_cursor:] and FRAME_END not in runner.raw[rec_cursor:]:
+                            runner.wait_redraw(rec_cursor, 3.0)
+                    except Exception:
+                        pass
+
+            results.append({
+                "name": name,
+                "status": status,
+                "elapsed_s": round(time.monotonic() - step_start, 3),
+                "error": error,
+                "operations": operations,
+            })
+            if status == "failed" and (args.fail_fast or runner.closed):
+                break
+
+    if prev_winch is not None:
+        signal.signal(signal.SIGWINCH, prev_winch)
+    runner.close()
+
+    # Write private recording artifacts with 0600 permissions.
+    os.umask(0o077)
+    log_path.write_text(clean(bytes(runner.raw)), encoding="utf-8")
+    write_cast(cast_path, runner.cols, runner.rows, f"Weft auto-session ({preset_label})", str(binary), runner.events)
+
+    passed = sum(1 for r in results if r["status"] == "passed")
+    operations = [op for result in results for op in result.get("operations", [])]
+    calls = [call for op in operations for call in op["calls"]]
+    grades = {}
+    for dimension in ("measurement", "inference", "fallback"):
+        checked = [op[dimension] for op in operations if op.get(dimension) in ("passed", "failed")]
+        if checked:
+            grades[dimension] = {"passed": checked.count("passed"), "total": len(checked)}
+    report = {
+        "diagnostic_grades": grades,
+        "traced_calls": len(calls),
+        "traced_request_bytes": sum(call["request_bytes"] for call in calls),
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "preset": preset_label,
+        "binary": str(binary),
+        "argv": launch_argv,
+        "workdir": str(workdir),
+        "documents_dir": str(documents_dir),
+        "logs_dir": str(run_dir),
+        "passed": passed,
+        "total": len(results),
+        "artifacts": {
+            "cast": str(cast_path),
+            "debug": str(debug_path),
+            # Standalone builds have no payload sink. Report actual artifacts,
+            # including when a requested trace could not be created.
+            "trace": str(trace_path) if trace_path.is_file() else None,
+            "transcript": str(log_path),
+            "report": str(report_path),
+        },
+        "results": results,
+    }
+    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    os.umask(previous_umask)
+
+    if not args.quiet:
+        print("\n" + "─" * min(cols, 72), flush=True)
+    for dimension, tally in grades.items():
+        print(f"  {dimension} · {tally['passed']}/{tally['total']} verified")
+    for row in results:
+        tag = "PASS" if row["status"] == "passed" else "FAIL"
+        suffix = f" · {row['error']}" if row["error"] else ""
+        print(f"  {tag}  {row['name']:26s} ({row['elapsed_s']:.2f}s){suffix}", flush=True)
+    print(f"\n{passed}/{len(results)} passed · logs: {run_dir}", flush=True)
+    if calls:
+        for role in ("primary", "worker"):
+            selected = [c for c in calls if c["role"] == role]
+            if selected:
+                models = ", ".join(sorted({c["model"] for c in selected}))
+                size = sum(c["request_bytes"] for c in selected)
+                print(f"  {role} · {models} · {len(selected)} calls · {size} request bytes", flush=True)
+        for operation in operations:
+            if operation["operation"] not in ("/plan", "/fix"):
+                continue
+            for call in operation["calls"]:
+                if call["first_text_ms"] is None or call["after_first_text_ms"] is None:
+                    text_timing = "no answer text"
+                else:
+                    text_timing = f"first text {call['first_text_ms']} ms · remaining {call['after_first_text_ms']} ms"
+                reasoning = call["first_reasoning_ms"]
+                reasoning_label = "no separate reasoning" if reasoning is None else f"first reasoning {reasoning} ms"
+                print(f"  {operation['operation']} · {call['request_bytes']} B · {reasoning_label}"
+                      f" · {text_timing} · {call['outcome']} · cap {call['output_tokens']}"
+                      f" · call {call['elapsed_ms']} ms", flush=True)
+    elif operations and args.no_trace:
+        print("  debug counters only · model IDs and reply content unchecked", flush=True)
+    if fixtures and passed == len(steps):
+        print(f"  verified file: {workdir / 'hello-weft.txt'}", flush=True)
+    print(f"  workdir: {workdir}", flush=True)
+    print(f"  replay cast with   : asciinema play {cast_path}", flush=True)
+    return 0 if passed == len(results) and results else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

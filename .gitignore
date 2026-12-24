@@ -1,0 +1,14 @@
+/target/
+/weft
+/config/
+/logs/
+/testing/
+/.local/
+/.env
+*.cast
+*.jsonl
+credentials.json
+/shell/target/
+
+/.weft.*
+__pycache__/

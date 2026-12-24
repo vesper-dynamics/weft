@@ -1,0 +1,45 @@
+[package]
+name = "weft-shell"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "weft"
+path = "src/main.rs"
+# The public library and this executable both use the crate name weft.
+# Build private shell docs explicitly in a separate target directory.
+doc = false
+
+[lints]
+workspace = true
+
+[features]
+default = ["ai"]
+ai = ["dep:bd-agent", "dep:bd-provider"]
+
+[dependencies]
+bd-editor.workspace = true
+weft.workspace = true
+bd-provider = { workspace = true, optional = true }
+bd-agent = { workspace = true, optional = true }
+bd-ui = { workspace = true, features = ["raster"] }
+bd-terminal = { workspace = true, features = ["graphics"] }
+brush-core.workspace = true
+brush-builtins.workspace = true
+brush-interactive.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+jiff.workspace = true
+brush-parser.workspace = true
+rustix.workspace = true
+unicode-segmentation.workspace = true
+unicode-width.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+bd-provider = { workspace = true, features = ["test-hook"] }

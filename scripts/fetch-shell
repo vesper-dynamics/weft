@@ -1,0 +1,16 @@
+#!/bin/sh
+# Prime Cargo's local cache for a subsequent disconnected build.
+set -eu
+cd "$(dirname "$0")/.."
+. ./scripts/toolchain.sh
+if ! cargo --version >/dev/null 2>&1; then
+    # On Arch a rustup shim may be installed without any toolchains.
+    # Extract a cached official rust package locally, never install it.
+    archive=$(find /var/cache/pacman/pkg -maxdepth 1 -name 'rust-[0-9]*-x86_64.pkg.tar.zst' | sort -V | tail -1)
+    test -n "$archive" || { echo 'Install a stable Rust toolchain first.' >&2; exit 1; }
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
+    tar -xf "$archive" -C "$dir" usr/bin usr/lib
+    export PATH="$dir/usr/bin:$PATH" LD_LIBRARY_PATH="$dir/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+cargo fetch --locked --target x86_64-unknown-linux-gnu

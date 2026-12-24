@@ -1,0 +1,14 @@
+{
+  "default": "local",
+  "providers": {
+    "local": {
+      "url": "http://127.0.0.1:11434/v1",
+      "model": "local-model"
+    },
+    "remote": {
+      "url": "https://provider.example/api/v1",
+      "model": "remote-model",
+      "key_env": "WEFT_REMOTE_KEY"
+    }
+  }
+}

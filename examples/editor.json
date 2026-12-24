@@ -1,0 +1,15 @@
+{
+  "editing": {
+    "mode": "emacs",
+    "menu": "columns",
+    "suggestions": true,
+    "pairs": false,
+    "bindings": { "alt-z": "select_all" },
+    "abbreviations": { "ll": "ls -la" }
+  },
+  "markers": false,
+  "kitty": false,
+  "mouse": false,
+  "transient": false,
+  "private": false
+}

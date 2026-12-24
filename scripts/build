@@ -1,0 +1,43 @@
+#!/bin/sh
+# Replace a local executable only after a successful locked build.
+set -eu
+cd "$(dirname "$0")/.."
+. ./scripts/toolchain.sh
+target="${CARGO_TARGET_DIR:-target}"
+case "$#:$*" in
+    0:) profile=debug; dest=weft ;;
+    1:--release) profile=release; dest=weft ;;
+    "2:--release --standalone")
+        profile=release
+        dest="$target/release/weft-standalone"
+        set -- --release -p weft-shell --no-default-features ;;
+    *) echo "Usage: ./scripts/build [--release [--standalone]]" >&2; exit 2 ;;
+esac
+if [ "$profile" = release ]; then
+    (
+        # Cargo's encoded flag format keeps paths with spaces as single arguments.
+        separator=$(printf '\037')
+        if [ "${CARGO_ENCODED_RUSTFLAGS+x}" != x ]; then
+            set -f
+            for flag in ${RUSTFLAGS:-}; do
+                CARGO_ENCODED_RUSTFLAGS="${CARGO_ENCODED_RUSTFLAGS:+$CARGO_ENCODED_RUSTFLAGS$separator}$flag"
+            done
+        fi
+        remap() {
+            CARGO_ENCODED_RUSTFLAGS="${CARGO_ENCODED_RUSTFLAGS:+$CARGO_ENCODED_RUSTFLAGS$separator}--remap-path-prefix=$1=$2"
+        }
+        if [ -n "${HOME:-}" ] && [ "$HOME" != / ]; then
+            remap "$HOME" weft-build/home
+        fi
+        remap "${CARGO_HOME:-${HOME:-}/.cargo}" weft-build/cargo
+        remap "$(dirname "$(pwd -P)")" weft-build/workspace
+        export CARGO_ENCODED_RUSTFLAGS
+        cargo build --locked "$@"
+    )
+else
+    cargo build --locked "$@"
+fi
+tmp=$(mktemp "$(dirname "$dest")/.weft.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+install -m755 "$target/$profile/weft" "$tmp"
+mv -fT "$tmp" "$dest"

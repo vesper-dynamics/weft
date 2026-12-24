@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Launch the external recorder with a fresh private directory for all three logs."""
+import os
+from pathlib import Path
+import shlex
+import shutil
+import sys
+import tempfile
+
+
+def main(options):
+    if "--help" in options or "-h" in options:
+        print("Usage: ./scripts/record-session [Weft startup options]")
+        print("Records the terminal and sensitive model requests and replies under logs/.")
+        return
+    if any(arg in ("--debug", "--trace") for arg in options):
+        sys.exit("record-session supplies --debug and --trace automatically")
+    if not Path("weft").is_file() or not os.access("./weft", os.X_OK):
+        sys.exit("Run ./scripts/build and start the recorder in the repository root")
+    recorder = shutil.which("asciinema")
+    if not recorder:
+        sys.exit("Install asciinema to record the terminal")
+    # Restrict the cast too. Restore the caller's file mode policy inside
+    # the recorded shell so normal commands keep their usual permissions.
+    previous = os.umask(0o077)
+    Path("logs").mkdir(mode=0o700, exist_ok=True)
+    run = Path(tempfile.mkdtemp(prefix="session-", dir="logs"))
+    print(f"Sensitive terminal and model recording in {run}", flush=True)
+    args = ["./weft", "--debug", str(run / "debug.jsonl"),
+            "--trace", str(run / "trace.jsonl"), *options]
+    command = f"umask {previous:03o} && exec " + shlex.join(args)
+    os.execv(recorder, [recorder, "rec", "-c", command, str(run / "terminal.cast")])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
