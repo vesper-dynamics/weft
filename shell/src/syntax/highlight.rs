@@ -1,6 +1,6 @@
 //! Theme-aware lexical syntax colors, partial-quote fallback and matching
 //! bracket emphasis. Read-only: never evaluates expansions or probes PATH.
-use bd_ui::Theme;
+use bd_ui::{Role, Theme};
 use brush_parser::Token;
 
 struct Palette {
@@ -57,6 +57,19 @@ fn palette(theme: Theme) -> Option<Palette> {
             bracket: "\x1b[1;4;38;5;195m",
         },
         Theme::Mono => return None,
+        other => {
+            let cue = |role| crate::theme_ansi::cue(other, role);
+            Palette {
+                command: cue(Role::Accent),
+                operator: cue(Role::Keyword),
+                string: cue(Role::Literal),
+                option: cue(Role::Muted),
+                expansion: cue(Role::Changed),
+                comment: cue(Role::Comment),
+                error: cue(Role::Diagnostic),
+                bracket: cue(Role::FocusMatch),
+            }
+        }
     })
 }
 

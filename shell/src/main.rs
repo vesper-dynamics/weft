@@ -47,6 +47,7 @@ mod startup;
 mod syntax;
 mod task_ui;
 mod terminal;
+mod theme_ansi;
 #[cfg(feature = "ai")]
 use bd_provider::trace;
 

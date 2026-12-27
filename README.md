@@ -180,3 +180,5 @@ Start with [the development guide](docs/development.md) and [AGENTS.md](AGENTS.m
 Review the [architecture](docs/architecture.md), [invariants and tests](docs/invariants.md), [decision records](docs/decisions/README.md) and [coding style](docs/coding-style.md). Run `./scripts/check` before committing and `./scripts/check --release` for both release variants. See [testing](docs/testing.md) for performance probes and [packaging](docs/testing.md#local-release-archives), [the current checkpoint](HANDOFF.md) for verified scope and [the proposal](WEFT-RUST-PLAN.md) for longer-term ideas.
 
 Original code is [MIT licensed](LICENSE). Upstream packages retain their licenses. Refresh [Linux x86_64 third-party notices](THIRD_PARTY_NOTICES.txt) with `python3 scripts/notices.py` after dependency changes.
+
+The theme picker enumerates the shared Baby Dragon palettes, including Ocean, Forest, Rose, Solar, Arctic and Midnight. Choose a light palette with a light terminal background for readable inline prompt colors.

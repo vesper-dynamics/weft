@@ -112,6 +112,16 @@ pub(super) fn render(cwd: &Path, status: u8, elapsed_ms: u64, jobs: usize, theme
                 "\x1b[2;38;5;28m",
             ),
             Theme::Mono => ("", "", "", "", ""),
+            other => {
+                let cue = |role| crate::theme_ansi::cue(other, role);
+                (
+                    cue(bd_ui::Role::Accent),
+                    cue(bd_ui::Role::Keyword),
+                    cue(bd_ui::Role::Success),
+                    cue(bd_ui::Role::Error),
+                    cue(bd_ui::Role::Muted),
+                )
+            }
         }
     };
     let reset = if plain { "" } else { "\x1b[0m" };
