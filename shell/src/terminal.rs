@@ -67,6 +67,9 @@ async fn escape() -> io::Result<Event> {
         13 | 10 => return Ok(Event::Key(Key::Control(10))),
         8 | 127 => return Ok(Event::Key(Key::Control(23))),
         b'[' | b'O' => {}
+        intro @ (b']' | b'P' | b'X' | b'^' | b'_') => {
+            return discard_control_string(intro == b']').await;
+        }
         _ => return Ok(Event::Ignore),
     }
     let mut seq = Vec::new();
@@ -106,6 +109,30 @@ async fn escape() -> io::Result<Event> {
         seq if seq.ends_with(b"u") => crate::keyboard::decode(seq).unwrap_or(Key::Ignore),
         _ => Key::Ignore,
     }))
+}
+
+// Unsolicited terminal control-string replies must not contribute draft
+// text or Enter. Drain until ST (OSC also accepts BEL), even across idle
+// input periods. No payload is retained; yield like bracketed paste so a
+// missing terminator cannot prevent shutdown and terminal restoration.
+async fn discard_control_string(osc: bool) -> io::Result<Event> {
+    let mut escape = false;
+    let mut burst = 0;
+    loop {
+        if burst == 1024 {
+            tokio::task::yield_now().await;
+            burst = 0;
+        }
+        while !ready(0)? {
+            tokio::time::sleep(std::time::Duration::from_millis(4)).await;
+        }
+        let b = byte()?;
+        burst += 1;
+        if (osc && b == 7) || (escape && b == b'\\') {
+            return Ok(Event::Ignore);
+        }
+        escape = b == 27;
+    }
 }
 
 // Drain even oversize pastes through the closing marker. Their trailing lines

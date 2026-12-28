@@ -139,6 +139,7 @@ WORKSPACE = {
     "tool-schema": ("OpenAI-compatible JSON schemas for loopback /ask tools", "agent:tools/schema", "cargo test --locked --manifest-path ../bd-agent/Cargo.toml tools"),
     "workspace-tools": ("Read-only cwd-scoped file and git tools for /ask and /fix", "agent:workspace", "cargo test --locked --manifest-path ../bd-agent/Cargo.toml workspace"),
     "patch": ("Reviewed cwd-scoped file patch proposals and atomic /apply", "agent:patch", "cargo test --locked --manifest-path ../bd-agent/Cargo.toml patch"),
+    "patch-target": ("Bind reviewed patch targets to verified parent and regular file identities", "agent:patch/target", "cargo test --locked --manifest-path ../bd-agent/Cargo.toml patch"),
     "inspection": ("Inspect local facts or answer directly", "@inspect @assistant/observation", INSPECT),
     "inventory": ("Memory and GPU summaries, missing facts", "@inventory @assistant/observation", INSPECT),
     "facts": ("Direct answers, analytical requests and memory estimates", "@facts", INSPECT),

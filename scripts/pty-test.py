@@ -112,6 +112,28 @@ def smoke(home):
         s.close()
 
 
+def terminal_response_isolation(home):
+    # Unsolicited control-string payloads can contain normal-looking text,
+    # Enter, paste markers and C0 bytes. None may submit or edit the draft.
+    s = Session(home, "--norc", "--offline")
+    try:
+        s.expect(START)
+        s.send(b"echo CONTROL")
+        s.expect(b"CONTROL")
+        s.send(b"\x1b]52;c;fixture\r")
+        time.sleep(.15)
+        s.send(b"echo unexpected > unsubmitted\r\x07")
+        s.command(b"-OSC", b"\r\nCONTROL-OSC\r\n")
+        s.command(
+            b"echo CONTROL\x1bPecho unexpected > unsubmitted\r\x1b\\-DCS",
+            b"\r\nCONTROL-DCS\r\n")
+        assert not Path(home, "unsubmitted").exists()
+        s.send(b"exit 0\r")
+        wait_exit(s, 0)
+    finally:
+        s.close()
+
+
 def model_choice(home):
     """Keep the choice local and explicit. Unset models never reach transport."""
     trace = Path(home, "choice.jsonl")
@@ -320,6 +342,9 @@ def shutdown(home, sig, mode):
         if mode == "paste":
             s.send(b"\x1b[200~echo unexpected > unsubmitted\r")
             time.sleep(.12)
+        if mode == "control":
+            s.send(b"\x1b]52;c;echo unexpected > unsubmitted\r")
+            time.sleep(.12)
         os.kill(s.pid, sig)
         out = s.expect(b"\x1b[?25h", after=b"\x1b[?2004l")
         assert b"\x1b[?1000l" in out and b"\x1b[<u" in out
@@ -468,7 +493,7 @@ def busy(home):
 if __name__ == "__main__":
     # An unavailable signal facility must fail the gate without concealing
     # independent failures in command handoff, job control or rendering.
-    cases = [prompt_events, foreground_modes, smoke, model_choice, workflow,
+    cases = [prompt_events, foreground_modes, smoke, terminal_response_isolation, model_choice, workflow,
              diagnostics, neighbors, artifacts]
     if Path("/usr/bin/starship").exists():
         cases.append(starship)
@@ -478,7 +503,8 @@ if __name__ == "__main__":
         cases.extend([suspend, stopped_guard])
     checks = [(case.__name__, case, ()) for case in cases]
     checks.extend((f"shutdown_{mode}", shutdown, (sig, mode)) for sig, mode in (
-        (signal.SIGTERM, "prompt"), (signal.SIGHUP, "panel"), (signal.SIGTERM, "paste")))
+        (signal.SIGTERM, "prompt"), (signal.SIGHUP, "panel"), (signal.SIGTERM, "paste"),
+        (signal.SIGTERM, "control")))
     failed = []
     for name, case, args in checks:
         with tempfile.TemporaryDirectory() as home:

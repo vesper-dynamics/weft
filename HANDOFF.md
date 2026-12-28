@@ -1,3 +1,7 @@
+# Terminal response isolation · 0.5.0-dev
+
+The interactive decoder drains unsupported OSC/DCS/SOS/PM/APC control strings through their terminator without admitting payload bytes to the draft or submission path. It retains no payload and yields to shutdown, including incomplete responses. Synthetic controlling-PTY tests passed split OSC, DCS, clean subsequent input and SIGTERM restoration while an incomplete control string is pending. The full debug check passed, including default/standalone Rust suites, 60 Bash comparisons, PTY ownership and isolated tmux. The bounded context index now includes bd-agent's reviewed target-identity module in the separate patch-target topic. No real shell histories were accessed.
+
 # Release archive privacy · 0.5.0-dev
 
 The release build remaps local compiler source paths. The package check rejected the previous binaries and passed for both rebuilt Linux x86_64 archives. `./scripts/check --release` passed, including the standalone and default shell suites.
