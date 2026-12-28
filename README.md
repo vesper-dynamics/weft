@@ -1,6 +1,10 @@
 # Weft
 
+<img align="right" src="assets/repo-mark.svg" alt="Weft repository mark: interwoven prompt and command line" width="96" height="96">
+
 A Linux shell with an editable AI collaborator. Brush runs Bash-compatible commands in one persistent shell. Weft owns the terminal between commands, keeps a CRDT draft and remembers what a task still needs to prove. You can use it with every model server stopped.
+
+[Build & run](#build-and-start) · [Checks](scripts/check) · [Development checkpoint](HANDOFF.md) · [Baby Dragon](https://github.com/vesper-dynamics/baby-dragon)
 
 **0.5.0-dev · development build · Linux x86_64.** Try it inside your usual terminal. The [compatibility matrix](docs/testing.md) records what has been exercised and what remains open.
 
@@ -175,7 +179,7 @@ Run the [guided session](docs/debugging.md#run-an-automated-session) with the ex
 
 ## Development
 
-Start with [the development guide](docs/development.md) and [AGENTS.md](AGENTS.md). Find a behavior across Weft and its sibling libraries with `python3 scripts/context.py --find receipt`. Use `python3 scripts/context.py handoff --source` to read the submission path and its focused check in at most 16 KiB. The [editor-only guide](../bd-editor/AGENTS.md) and `scripts/editor-context.py` remain available.
+Start with [the development guide](docs/development.md) and [AGENTS.md](AGENTS.md). Find a behavior across Weft and its sibling libraries with `python3 scripts/context.py --find receipt`. Use `python3 scripts/context.py handoff --source` to read the submission path and its focused check in at most 16 KiB. The [editor-only guide](https://github.com/vesper-dynamics/bd-editor/blob/main/AGENTS.md) and `scripts/editor-context.py` remain available.
 
 Review the [architecture](docs/architecture.md), [invariants and tests](docs/invariants.md), [decision records](docs/decisions/README.md) and [coding style](docs/coding-style.md). Run `./scripts/check` before committing and `./scripts/check --release` for both release variants. See [testing](docs/testing.md) for performance probes and [packaging](docs/testing.md#local-release-archives), [the current checkpoint](HANDOFF.md) for verified scope and [the proposal](WEFT-RUST-PLAN.md) for longer-term ideas.
 
@@ -204,8 +208,8 @@ The binary must be on PATH and the share directory in the desktop's XDG
 data roots. In Baby Dragon's launcher, terminal entries require an
 explicitly configured terminal program.
 
-The entry uses the standard theme's `utilities-terminal` icon until the
-original matching terminal artwork is available. Add its PNG sizes to
-`assets/icons/hicolor/<size>/apps/org.babydragon.weft.png` and set the
-entry's Icon to `org.babydragon.weft`. The helper stages those files when
-present.
+The entry uses an interim original repository mark as a scalable XDG icon.
+It is not the Concept B terminal artwork. When the approved art is supplied,
+replace the scalable mark or remove it and supply its PNG sizes under
+`assets/icons/hicolor/<size>/apps/org.babydragon.weft.png`.
+The desktop ID and Icon stay unchanged.

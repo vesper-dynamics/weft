@@ -21,6 +21,9 @@ id=org.babydragon.weft
 }
 install -D -m 755 "$binary" "$prefix/bin/weft"
 install -D -m 644 "$root/assets/$id.desktop" "$prefix/share/applications/$id.desktop"
+if [ -f "$root/assets/icons/hicolor/scalable/apps/$id.svg" ]; then
+    install -D -m 644 "$root/assets/icons/hicolor/scalable/apps/$id.svg" "$prefix/share/icons/hicolor/scalable/apps/$id.svg"
+fi
 # Approved matching art can be supplied in the standard hicolor asset layout.
 for icon in "$root"/assets/icons/hicolor/*/apps/"$id.png"; do
     [ -f "$icon" ] || continue

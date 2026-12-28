@@ -68,6 +68,8 @@ trap 'rm -rf "$package"' EXIT
 ./scripts/install-desktop "$package" debug
 test -x "$package/bin/weft"
 entry="$package/share/applications/org.babydragon.weft.desktop"
+cmp assets/icons/hicolor/scalable/apps/org.babydragon.weft.svg "$package/share/icons/hicolor/scalable/apps/org.babydragon.weft.svg"
+grep -Fx 'Icon=org.babydragon.weft' "$entry" >/dev/null
 cmp assets/org.babydragon.weft.desktop "$entry"
 grep -Fx 'Exec=weft' "$entry" >/dev/null
 grep -Fx 'Terminal=true' "$entry" >/dev/null
