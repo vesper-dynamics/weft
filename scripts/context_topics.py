@@ -111,6 +111,7 @@ WORKSPACE = {
     "surface-lists": ("Headless searchable lists and public API", "ui:lib", FRAMEWORK),
     "surfaces": ("Headless Ratatui frames", "ui:render", "cargo test --locked --manifest-path ../bd-ui/Cargo.toml"),
     "filters": ("Structured search, matching and similarity scores", "search:lib search:matcher search:fuzzy search:query", "cargo test --locked --manifest-path ../bd-search/Cargo.toml"),
+    "field-search": ("Weighted structured queries, quoted phrases and cancellable field scans", "search:fields search:parser search:field_scan", "cargo test --locked --manifest-path ../bd-search/Cargo.toml --test fields"),
     "ranking": ("Bounded results and evidence diversity", "search:ranked ctx:ranking ctx:selection", CONTEXT),
     "clean": ("Control filtering, redaction and structured observation limits", "ctx:clean ctx:compact", "cargo test --locked --manifest-path ../bd-context/Cargo.toml --test packets"),
     "attention": ("Question terms, history pairs and structured evidence", "ctx:lib ctx:select", "cargo test --locked --manifest-path ../bd-context/Cargo.toml"),

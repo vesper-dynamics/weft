@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Weft
+GenericName=Interactive Shell
+Comment=Open a Bash-style shell with optional AI collaboration
+Exec=weft
+TryExec=weft
+Icon=utilities-terminal
+Terminal=true
+Categories=System;
+Keywords=shell;terminal;command;bash;collaboration;

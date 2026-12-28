@@ -1,0 +1,30 @@
+#!/bin/sh
+# Copy a built executable and XDG assets to an explicitly selected prefix.
+# No build, automatic installation, login-manager changes or process launch.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+    echo "Usage: $0 ABSOLUTE_PREFIX [debug|release]" >&2
+    exit 2
+fi
+prefix=$1
+profile=${2:-release}
+case "$prefix" in /*) ;; *) echo "An absolute prefix is required." >&2; exit 2;; esac
+case "$profile" in debug|release) ;; *) echo "Choose debug or release." >&2; exit 2;; esac
+target=${CARGO_TARGET_DIR:-"$root/target"}
+case "$target" in /*) ;; *) target="$root/$target";; esac
+binary="$target/$profile/weft"
+id=org.babydragon.weft
+[ -x "$binary" ] && [ -f "$binary" ] || {
+    echo "Build $binary first." >&2
+    exit 1
+}
+install -D -m 755 "$binary" "$prefix/bin/weft"
+install -D -m 644 "$root/assets/$id.desktop" "$prefix/share/applications/$id.desktop"
+# Approved matching art can be supplied in the standard hicolor asset layout.
+for icon in "$root"/assets/icons/hicolor/*/apps/"$id.png"; do
+    [ -f "$icon" ] || continue
+    size=$(basename "$(dirname "$(dirname "$icon")")")
+    install -D -m 644 "$icon" "$prefix/share/icons/hicolor/$size/apps/$id.png"
+done
+echo "Staged $id in $prefix"

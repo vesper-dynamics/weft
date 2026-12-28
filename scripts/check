@@ -61,3 +61,16 @@ if [ -n "$failed" ]; then
     echo "Failed suites:$failed" >&2
     exit 1
 fi
+
+# Verify explicit desktop packaging against the built binary, without installing.
+package=$(mktemp -d /tmp/weft-package.XXXXXX)
+trap 'rm -rf "$package"' EXIT
+./scripts/install-desktop "$package" debug
+test -x "$package/bin/weft"
+entry="$package/share/applications/org.babydragon.weft.desktop"
+cmp assets/org.babydragon.weft.desktop "$entry"
+grep -Fx 'Exec=weft' "$entry" >/dev/null
+grep -Fx 'Terminal=true' "$entry" >/dev/null
+if command -v desktop-file-validate >/dev/null 2>&1; then
+    desktop-file-validate "$entry"
+fi

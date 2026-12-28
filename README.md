@@ -182,3 +182,30 @@ Review the [architecture](docs/architecture.md), [invariants and tests](docs/inv
 Original code is [MIT licensed](LICENSE). Upstream packages retain their licenses. Refresh [Linux x86_64 third-party notices](THIRD_PARTY_NOTICES.txt) with `python3 scripts/notices.py` after dependency changes.
 
 The theme picker enumerates the shared Baby Dragon palettes, including Ocean, Forest, Rose, Solar, Arctic and Midnight. Choose a light palette with a light terminal background for readable inline prompt colors.
+
+## Desktop entry and packaging
+
+Weft is an interactive shell, not a graphical terminal emulator.
+`bd-terminal` is the library it uses to own and restore terminal input.
+The application entry therefore runs the real `weft` executable with
+`Terminal=true`, through the desktop's configured terminal. It does not
+change your login shell or start a background service.
+
+```sh
+cargo build --release --locked -p weft-shell
+./scripts/install-desktop /tmp/weft-package release
+# Optional, only when desired:
+# ./scripts/install-desktop "$HOME/.local" release
+```
+
+This stages `bin/weft` and
+`share/applications/org.babydragon.weft.desktop` in the selected prefix.
+The binary must be on PATH and the share directory in the desktop's XDG
+data roots. In Baby Dragon's launcher, terminal entries require an
+explicitly configured terminal program.
+
+The entry uses the standard theme's `utilities-terminal` icon until the
+original matching terminal artwork is available. Add its PNG sizes to
+`assets/icons/hicolor/<size>/apps/org.babydragon.weft.png` and set the
+entry's Icon to `org.babydragon.weft`. The helper stages those files when
+present.
