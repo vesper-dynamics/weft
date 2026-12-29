@@ -103,6 +103,8 @@ WORKSPACE = {
     "theme-cues": ("Cached ANSI syntax and prompt colors", "@theme_ansi", "cargo test --locked -p weft-shell theme_ansi"),
     "working-context": ("Ranked whole-group context compaction", "ctx:working", CONTEXT),
     "theme-settings": ("Shared appearance file, bounded atomic settings and locking", "theme:settings", "cargo test --locked --all-features --manifest-path ../bd-theme/Cargo.toml settings"),
+    "theme-settings-tests": ("Shared appearance persistence and settings regression tests", "theme:settings/tests", "cargo test --locked --all-features --manifest-path ../bd-theme/Cargo.toml settings"),
+    "theme-wallpaper": ("Explicit bounded wallpaper settings and validation", "theme:settings/wallpaper", "cargo test --locked --all-features --manifest-path ../bd-theme/Cargo.toml wallpaper"),
     "themes": ("Semantic colors and theme identifiers", "theme:lib theme:roles theme:palettes", "cargo test --locked --manifest-path ../bd-theme/Cargo.toml"),
     "facade": ("Shared public imports", "core:lib", LIBRARY),
     "dashboard": ("Applied settings and local previews", "@control/dashboard agent:prompt", UI_TEST),

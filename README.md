@@ -1,12 +1,27 @@
 # Weft
 
-<img align="right" src="assets/repo-mark.svg" alt="Weft repository mark: interwoven prompt and command line" width="96" height="96">
+<img align="right" src="assets/icons/hicolor/scalable/apps/org.babydragon.weft.svg" alt="Weft application icon" width="96" height="96">
 
-A Linux shell with an editable AI collaborator. Brush runs Bash-compatible commands in one persistent shell. Weft owns the terminal between commands, keeps a CRDT draft and remembers what a task still needs to prove. You can use it with every model server stopped.
+**Your normal shell, with an editable workspace and optional AI assistance.** Run familiar Bash-compatible commands, keep a draft while browsing tools, and review proposals before anything executes. Weft runs entirely without a model server; Brush owns the persistent shell and Weft keeps the editor, task receipts and context available.
 
 [Build & run](#build-and-start) · [Checks](scripts/check) · [Development checkpoint](HANDOFF.md) · [Baby Dragon](https://github.com/vesper-dynamics/baby-dragon)
 
 **0.5.0-dev · development build · Linux x86_64.** Try it inside your usual terminal. The [compatibility matrix](docs/testing.md) records what has been exercised and what remains open.
+
+![Weft shell running Git commands and showing local plan help](assets/screenshots/main.png)
+
+*Actual Weft terminal in offline mode with command output from a disposable example Git repository. The next command is editable at the prompt. No model was contacted.*
+
+<details>
+<summary>See the F2 workspace picker</summary>
+
+![Weft F2 workspace picker over a command draft](assets/screenshots/workspace.png)
+
+*The same terminal session with F2 open; the draft remains editable after closing the picker. The screenshot is cropped to the active workspace.*
+
+</details>
+
+[Family mark](assets/repo-mark.svg) · [Documentation](docs/architecture.md)
 
 For local diagnostics the host measures and formats the rows. A model can choose a [supported note](docs/decisions/0023-numbered-notes.md). The [automated report](docs/debugging.md#diagnostic-grades) grades the measurement, selection and local fallback independently.
 
