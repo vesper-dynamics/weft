@@ -2,7 +2,9 @@
 
 Weft is a usable Bash-style shell with optional assistance. A person owns every interactive submission. Preserve predictable shell behavior, responsive editing and the ability to inspect why Weft made a suggestion.
 
-This is the canonical engineering guide for humans and agents. Apply the relevant local guide as well. Check explicitly which files your tool loaded.
+Follow the [shared rules](../baby-dragon/AGENTS.md). [HANDOFF.md](HANDOFF.md) says what is true now.
+
+This is the canonical engineering guide for Weft. Apply the relevant local guide as well. Check explicitly which files your tool loaded.
 
 ## Start with one behavior
 
