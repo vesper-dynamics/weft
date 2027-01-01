@@ -64,6 +64,6 @@ cargo build --workspace --locked
 
 See [development](docs/development.md) for setup and [testing](docs/testing.md) for release, stress, job control, TLS, benchmarks and opt-in live tests. Use disposable homes. Preserve the distinction between a scripted peer, a local transport fixture and a real model.
 
-Keep the adjacent Go checkout independent and reference sources read-only. Never commit private configuration, credentials, recordings, shell history, host observations, logs or build products. Review staged files and `git diff --cached --check`. Commit cohesive work locally with `Agent:` and `Requested-by:` trailers. Do not push, change the login shell or install system software.
+Keep the adjacent Go checkout independent and reference sources read-only. Never commit private configuration, credentials, recordings, shell history, host observations, logs or build products. Review staged files and `git diff --cached --check`. Commit cohesive work locally using the shared development workflow. Do not push, change the login shell or install system software.
 
 Report the behavior changed, important tradeoffs, checks actually run, skipped or failed coverage and remaining risks. Record the verification boundary in [HANDOFF.md](HANDOFF.md).
