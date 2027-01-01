@@ -15,11 +15,7 @@ pub(crate) fn size() -> (u16, u16) {
 }
 
 pub(crate) fn colors(theme: Theme) -> Theme {
-    if std::env::var_os("NO_COLOR").is_some() {
-        Theme::Mono
-    } else {
-        theme
-    }
+    theme.resolve(bd_ui::no_color())
 }
 
 /// The host retains the original prompt and line. Only the cursor row of a

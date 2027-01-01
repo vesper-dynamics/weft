@@ -14,7 +14,7 @@ pub(super) enum PromptStyle {
     Native,
 }
 
-#[derive(Default, Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct Options {
     pub editing: Preferences,
@@ -28,6 +28,24 @@ pub(super) struct Options {
     pub private: bool,
     pub atuin: Option<bool>,
     pub history: Option<super::storage::Storage>,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            editing: Preferences::default(),
+            theme: bd_ui::resolve_user_theme(None, false),
+            prompt: PromptStyle::default(),
+            notify_secs: 0,
+            transient: false,
+            markers: None,
+            kitty: None,
+            mouse: false,
+            private: false,
+            atuin: None,
+            history: None,
+        }
+    }
 }
 
 impl Options {

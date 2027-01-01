@@ -78,51 +78,17 @@ pub(super) fn render(cwd: &Path, status: u8, elapsed_ms: u64, jobs: usize, theme
     let home = std::env::var("HOME").ok();
     let dir = crate::panel::safe(&compact_cwd(cwd, home.as_deref())).replace(['\r', '\n'], " ");
     let branch = crate::git::head_label(cwd).map(|s| crate::panel::safe(&s));
-    let plain = theme == Theme::Mono || std::env::var_os("NO_COLOR").is_some();
+    let plain = theme == Theme::Mono || bd_ui::no_color();
     let (c_dir, c_git, c_ok, c_err, c_dim) = if plain {
         ("", "", "", "", "")
     } else {
-        match theme {
-            Theme::Vesper => (
-                "\x1b[1;38;5;110m",
-                "\x1b[38;5;183m",
-                "\x1b[38;5;116m",
-                "\x1b[1;38;5;203m",
-                "\x1b[2;38;5;245m",
-            ),
-            Theme::Aurora => (
-                "\x1b[1;38;5;115m",
-                "\x1b[38;5;157m",
-                "\x1b[38;5;115m",
-                "\x1b[1;38;5;210m",
-                "\x1b[2;38;5;245m",
-            ),
-            Theme::Ember => (
-                "\x1b[1;38;5;215m",
-                "\x1b[38;5;186m",
-                "\x1b[38;5;215m",
-                "\x1b[1;38;5;203m",
-                "\x1b[2;38;5;245m",
-            ),
-            Theme::Matrix => (
-                "\x1b[1;38;5;46m",
-                "\x1b[38;5;83m",
-                "\x1b[38;5;46m",
-                "\x1b[1;38;5;222m",
-                "\x1b[2;38;5;28m",
-            ),
-            Theme::Mono => ("", "", "", "", ""),
-            other => {
-                let cue = |role| crate::theme_ansi::cue(other, role);
-                (
-                    cue(bd_ui::Role::Accent),
-                    cue(bd_ui::Role::Keyword),
-                    cue(bd_ui::Role::Success),
-                    cue(bd_ui::Role::Error),
-                    cue(bd_ui::Role::Muted),
-                )
-            }
-        }
+        (
+            theme.ansi_fg(bd_ui::Role::Accent),
+            theme.ansi_fg(bd_ui::Role::Keyword),
+            theme.ansi_fg(bd_ui::Role::Success),
+            theme.ansi_fg(bd_ui::Role::Error),
+            theme.ansi_fg(bd_ui::Role::Muted),
+        )
     };
     let reset = if plain { "" } else { "\x1b[0m" };
     let mut out = format!("{c_dir}{dir}{reset}");

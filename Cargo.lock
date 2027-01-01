@@ -236,6 +236,7 @@ name = "bd-theme"
 version = "0.5.0-dev"
 dependencies = [
  "serde",
+ "serde_json",
 ]
 
 [[package]]

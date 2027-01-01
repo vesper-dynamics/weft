@@ -100,7 +100,6 @@ WORKSPACE = {
     "dashboards": ("Bounded application views and ranked tables", "ui:canvas ui:table", "cargo test --locked --manifest-path ../bd-ui/Cargo.toml"),
     "lease": ("Exclusive terminal ownership and restoration", "terminal:lib", PTY),
     "design": ("Palette conversion and theme files", "theme:color theme:design theme:files", "cargo test --locked --all-features --manifest-path ../bd-theme/Cargo.toml"),
-    "theme-cues": ("Cached ANSI syntax and prompt colors", "@theme_ansi", "cargo test --locked -p weft-shell theme_ansi"),
     "working-context": ("Ranked whole-group context compaction", "ctx:working", CONTEXT),
     "theme-settings": ("Shared appearance file, bounded atomic settings and locking", "theme:settings", "cargo test --locked --all-features --manifest-path ../bd-theme/Cargo.toml settings"),
     "theme-settings-tests": ("Shared appearance persistence and settings regression tests", "theme:settings/tests", "cargo test --locked --all-features --manifest-path ../bd-theme/Cargo.toml settings"),

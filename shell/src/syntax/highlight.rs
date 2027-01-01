@@ -15,68 +15,25 @@ struct Palette {
 }
 
 fn palette(theme: Theme) -> Option<Palette> {
-    Some(match theme {
-        Theme::Vesper => Palette {
-            command: "\x1b[38;5;116m",
-            operator: "\x1b[38;5;174m",
-            string: "\x1b[38;5;150m",
-            option: "\x1b[38;5;146m",
-            expansion: "\x1b[38;5;222m",
-            comment: "\x1b[2;38;5;244m",
-            error: "\x1b[1;38;5;203m",
-            bracket: "\x1b[1;4;38;5;229m",
-        },
-        Theme::Aurora => Palette {
-            command: "\x1b[38;5;115m",
-            operator: "\x1b[38;5;152m",
-            string: "\x1b[38;5;157m",
-            option: "\x1b[38;5;109m",
-            expansion: "\x1b[38;5;229m",
-            comment: "\x1b[2;38;5;244m",
-            error: "\x1b[1;38;5;210m",
-            bracket: "\x1b[1;4;38;5;195m",
-        },
-        Theme::Ember => Palette {
-            command: "\x1b[38;5;215m",
-            operator: "\x1b[38;5;173m",
-            string: "\x1b[38;5;186m",
-            option: "\x1b[38;5;180m",
-            expansion: "\x1b[38;5;222m",
-            comment: "\x1b[2;38;5;244m",
-            error: "\x1b[1;38;5;203m",
-            bracket: "\x1b[1;4;38;5;230m",
-        },
-        Theme::Matrix => Palette {
-            command: "\x1b[38;5;46m",
-            operator: "\x1b[38;5;154m",
-            string: "\x1b[38;5;83m",
-            option: "\x1b[38;5;71m",
-            expansion: "\x1b[38;5;190m",
-            comment: "\x1b[2;38;5;28m",
-            error: "\x1b[1;38;5;222m",
-            bracket: "\x1b[1;4;38;5;195m",
-        },
-        Theme::Mono => return None,
-        other => {
-            let cue = |role| crate::theme_ansi::cue(other, role);
-            Palette {
-                command: cue(Role::Accent),
-                operator: cue(Role::Keyword),
-                string: cue(Role::Literal),
-                option: cue(Role::Muted),
-                expansion: cue(Role::Changed),
-                comment: cue(Role::Comment),
-                error: cue(Role::Diagnostic),
-                bracket: cue(Role::FocusMatch),
-            }
-        }
+    if theme == Theme::Mono {
+        return None;
+    }
+    Some(Palette {
+        command: theme.ansi_fg(Role::Accent),
+        operator: theme.ansi_fg(Role::Keyword),
+        string: theme.ansi_fg(Role::Literal),
+        option: theme.ansi_fg(Role::Muted),
+        expansion: theme.ansi_fg(Role::Changed),
+        comment: theme.ansi_fg(Role::Comment),
+        error: theme.ansi_fg(Role::Diagnostic),
+        bracket: theme.ansi_fg(Role::FocusMatch),
     })
 }
 
 /// One entry per byte. Rendering samples at grapheme starts. Partial input
 /// falls back to a lexical scan so unclosed quotes never flash unstyled.
 pub fn colors(text: &str, cursor: usize, theme: Theme) -> Vec<&'static str> {
-    if std::env::var_os("NO_COLOR").is_some() {
+    if bd_ui::no_color() {
         return Vec::new();
     }
     themed(text, cursor, theme)

@@ -1,11 +1,12 @@
 # weft · handoff
 
-Updated 2026-12-31.
-
 ## True now
 
 - A usable Bash-style shell on Brush, with optional assistance. Only the person
   submits a command. A standalone build has no AI.
+- Inherits the shared `bd-theme` user appearance (falling back to Dragon) and
+  uses semantic `bd-theme` ANSI cues for syntax highlighting and prompt styling,
+  preserving explicit theme overrides and `NO_COLOR`.
 - History, help and settings open over the prompt and leave it untouched. Each
   visible completion menu takes Enter to choose, never to run.
 - Terminal replies cannot reach the draft. Direct TERM and HUP forward to a
