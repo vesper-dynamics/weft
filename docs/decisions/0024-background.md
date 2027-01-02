@@ -34,7 +34,7 @@ their existing behavior.
   that the targeted pane owns the input and display tty, then reads the
   visible pane and cursor row once. The client uses a pipe, a 4 MiB limit
   and an 80 ms read deadline. It requests no scrollback or paste buffer.
-  [bd-ui](../../../bd-ui/src/viewport.rs) converts bounded physical rows and
+  [bd-ui](../../../bd-ui/src/snapshot.rs) converts bounded physical rows and
   supported SGR attributes to cells. The alternate display shows the frozen
   base and active panel. Resize clips the original snapshot around the cursor.
   The snapshot stays in memory for this interaction only.

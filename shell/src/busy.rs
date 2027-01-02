@@ -62,7 +62,7 @@ pub async fn wait(work: impl Future<Output = Result<()>>, input: &mut Pending) -
                 // Drain bursts together. A per-key delay could swallow the
                 // beginning of a command and leave a runnable suffix behind.
                 for _ in 0..4096 {
-                    if !terminal::ready(0)? { break; }
+                    if !terminal::ready(Duration::ZERO)? { break; }
                     input.collect(terminal::key().await?)?;
                 }
             }

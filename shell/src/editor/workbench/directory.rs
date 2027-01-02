@@ -12,7 +12,7 @@ pub(super) fn lines(text: &str) -> Vec<Row> {
     // Keep extreme packets bounded and visibly partial. The textual preview
     // remains available at full size via /plan context.
     let mut rows = vec![];
-    let width = crate::terminal::cols().saturating_sub(8).clamp(24, 78);
+    let width = crate::terminal::size().0.saturating_sub(8).clamp(24, 78);
     for line in text.lines() {
         let mut chunk = String::new();
         let mut cells = 0;

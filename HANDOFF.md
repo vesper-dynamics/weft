@@ -9,6 +9,8 @@
   preserving explicit theme overrides and `NO_COLOR`.
 - History, help and settings open over the prompt and leave it untouched. Each
   visible completion menu takes Enter to choose, never to run.
+- Every prompt list shares one drawing and key path (`editor/choices.rs`). The prompt
+  keeps its own asynchronous loop and input decoder.
 - Terminal replies cannot reach the draft. Direct TERM and HUP forward to a
   verified foreground child, then the terminal is restored.
 - `./scripts/check --release` covers both builds, 60 Bash comparisons with two

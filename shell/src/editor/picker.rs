@@ -2,6 +2,7 @@
 //! Panels return a typed choice staged into the draft; Enter still owns execution.
 use super::{
     Editor,
+    choices::{Reply, apply_list_key, ask},
     snippets::{
         MAX_SNIPPETS, Snippet, load_snippets, save_snippets, select_placeholder, shorten_home,
     },
@@ -169,22 +170,11 @@ async fn pick_from_list<T: Clone>(
     wake: &mut terminal::Wake,
 ) -> Result<Option<T>> {
     loop {
-        let size = screen::size();
-        let height = size
-            .1
-            .saturating_sub(1)
-            .min((size.1 / 2).saturating_sub(1).max(10));
-        let frame = bd_ui::render_named("Weft", list, (size.0, height), theme, None, "");
-        surface.draw(frame, size)?;
-        while screen::size() == size && !wake.input().await? {}
-        if screen::size() != size {
-            continue;
-        }
-        match terminal::key().await? {
-            Key::Control(3 | 4) | Key::Escape => return Ok(None),
-            _ if size.0 < 33 || height < 10 => continue,
-            Key::Control(13) => return Ok(list.selected().cloned()),
-            other => apply_list_key(list, other),
+        match ask(list, theme, None, "", surface, wake).await? {
+            Reply::Redraw => {}
+            Reply::Cancel | Reply::Key(Key::Control(3 | 4) | Key::Escape) => return Ok(None),
+            Reply::Key(Key::Control(13)) => return Ok(list.selected().cloned()),
+            Reply::Key(other) => apply_list_key(list, other),
         }
     }
 }
@@ -201,25 +191,12 @@ async fn run_snippet_loop(
     let mut message = String::new();
     let mut naming: Option<String> = None;
     loop {
-        let size = screen::size();
-        let height = size
-            .1
-            .saturating_sub(1)
-            .min((size.1 / 2).saturating_sub(1).max(10));
         let field = naming.as_deref().map(|v| ("Snippet name", v));
-        let frame = bd_ui::render_named("Weft", list, (size.0, height), theme, field, &message);
-        surface.draw(frame, size)?;
-        while screen::size() == size && !wake.input().await? {}
-        if screen::size() != size {
-            continue;
-        }
-        let key = terminal::key().await?;
-        if size.0 < 33 || height < 10 {
-            if matches!(key, Key::Control(3 | 4) | Key::Escape) {
-                return Ok(None);
-            }
-            continue;
-        }
+        let key = match ask(list, theme, field, &message, surface, wake).await? {
+            Reply::Redraw => continue,
+            Reply::Cancel => return Ok(None),
+            Reply::Key(key) => key,
+        };
         message.clear();
         if let Some(name) = &mut naming {
             match key {
@@ -280,21 +257,5 @@ async fn run_snippet_loop(
             }
             other => apply_list_key(list, other),
         }
-    }
-}
-
-fn apply_list_key<T>(list: &mut List<T>, key: Key) {
-    match key {
-        Key::Up | Key::Control(16) => list.move_by(-1),
-        Key::Down | Key::Control(14) => list.move_by(1),
-        Key::PageUp => list.move_by(-8),
-        Key::PageDown => list.move_by(8),
-        Key::Control(8 | 127) => list.backspace(),
-        Key::Control(21) => {
-            list.clear();
-        }
-        Key::Text(text) | Key::Paste(text) => list.type_text(&text),
-        Key::Overflow => list.reject_filter(),
-        _ => {}
     }
 }

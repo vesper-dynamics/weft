@@ -23,7 +23,7 @@ impl Editor {
                 .printer()
                 .print("weft · Atuin unavailable · using session recall");
         }
-        let lease = Lease::acquire(self.options.use_kitty(), self.options.mouse)?;
+        let lease = Lease::open(self.options.use_kitty(), self.options.mouse)?;
         let (status, cwd) = {
             let runtime = shell.lock().await;
             let host = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
@@ -112,7 +112,7 @@ impl Editor {
         lease.track_cursor(false);
         drop(lease);
         let result = super::external::edit(d, &program, std::path::Path::new(cwd));
-        let next = Lease::acquire(self.options.use_kitty(), self.options.mouse)?;
+        let next = Lease::open(self.options.use_kitty(), self.options.mouse)?;
         if let Err(err) = result {
             d.hint = err.to_string();
         }

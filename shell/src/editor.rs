@@ -1,6 +1,7 @@
 //! Brush adapter. The editor crate owns editing state. This host owns the
 //! terminal lease, shell parser, explicit model requests and final submission.
 mod atuin;
+mod choices;
 mod clipboard;
 mod external;
 mod jobs;
@@ -97,7 +98,7 @@ impl InputBackend for Editor {
         let mut pointer = crate::pointer::Pointer::default();
         let mut input_marker = markers;
         'redraw: loop {
-            let size = (terminal::cols(), terminal::rows());
+            let size = terminal::size();
             if size != synced {
                 jobs::dimensions(&mut *shell.lock().await, size);
                 synced = size;
@@ -128,12 +129,12 @@ impl InputBackend for Editor {
                     continue 'redraw;
                 }
                 if (!frame.overlay_active() && frame.print_above(&self.messages)?)
-                    || (terminal::cols(), terminal::rows()) != size
+                    || terminal::size() != size
                 {
                     continue 'redraw;
                 }
             }
-            if (terminal::cols(), terminal::rows()) != size {
+            if terminal::size() != size {
                 continue;
             }
             let Some(key) = pointer

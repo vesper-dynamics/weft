@@ -4,12 +4,15 @@
 
 pub(crate) mod shutdown;
 mod wait;
-use bd_terminal::byte;
-pub use bd_terminal::{Lease, cols, detect_modern, emit, ready, rows};
-use std::io;
+use bd_terminal::read_byte;
+pub use bd_terminal::{Lease, emit, ready, size};
+use std::{io, time::Duration};
 pub(crate) use wait::{Wake, directory};
 
 pub use bd_editor::Key;
+
+/// Longest gap within one escape sequence.
+const ESCAPE: Duration = Duration::from_millis(40);
 
 pub enum Event {
     Key(Key),
@@ -26,7 +29,7 @@ pub async fn key() -> io::Result<Key> {
 }
 
 pub async fn event() -> io::Result<Event> {
-    let first = byte()?;
+    let first = read_byte()?;
     if first == 27 {
         return escape().await;
     }
@@ -46,10 +49,10 @@ fn literal(first: u8) -> io::Result<Key> {
             };
             let mut bytes = vec![first];
             while bytes.len() < width {
-                if !ready(100)? {
+                if !ready(Duration::from_millis(100))? {
                     return Ok(Key::Ignore);
                 }
-                bytes.push(byte()?)
+                bytes.push(read_byte()?)
             }
             Ok(String::from_utf8(bytes)
                 .map(Key::Text)
@@ -59,10 +62,10 @@ fn literal(first: u8) -> io::Result<Key> {
 }
 
 async fn escape() -> io::Result<Event> {
-    if !ready(40)? {
+    if !ready(ESCAPE)? {
         return Ok(Event::Key(Key::Escape));
     }
-    match byte()? {
+    match read_byte()? {
         ch @ (b'a'..=b'z' | b' ' | b'.') => return Ok(Event::Key(Key::Alt(ch.into()))),
         13 | 10 => return Ok(Event::Key(Key::Control(10))),
         8 | 127 => return Ok(Event::Key(Key::Control(23))),
@@ -73,8 +76,8 @@ async fn escape() -> io::Result<Event> {
         _ => return Ok(Event::Ignore),
     }
     let mut seq = Vec::new();
-    while ready(40)? {
-        let b = byte()?;
+    while ready(ESCAPE)? {
+        let b = read_byte()?;
         if seq.len() < 32 {
             seq.push(b)
         }
@@ -123,10 +126,10 @@ async fn discard_control_string(osc: bool) -> io::Result<Event> {
             tokio::task::yield_now().await;
             burst = 0;
         }
-        while !ready(0)? {
-            tokio::time::sleep(std::time::Duration::from_millis(4)).await;
+        while !ready(Duration::ZERO)? {
+            tokio::time::sleep(Duration::from_millis(4)).await;
         }
-        let b = byte()?;
+        let b = read_byte()?;
         burst += 1;
         if (osc && b == 7) || (escape && b == b'\\') {
             return Ok(Event::Ignore);
@@ -151,10 +154,10 @@ async fn paste() -> io::Result<Key> {
             tokio::task::yield_now().await;
             burst = 0;
         }
-        while !ready(0)? {
-            tokio::time::sleep(std::time::Duration::from_millis(4)).await;
+        while !ready(Duration::ZERO)? {
+            tokio::time::sleep(Duration::from_millis(4)).await;
         }
-        let b = byte()?;
+        let b = read_byte()?;
         burst += 1;
         if data.len() <= LIMIT + END.len() {
             data.push(b)

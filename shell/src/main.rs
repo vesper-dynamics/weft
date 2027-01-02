@@ -110,7 +110,7 @@ async fn run(arguments: impl Iterator<Item = String>) -> Result<u8> {
         };
     }
     if interactive {
-        let prompt = if env::var_os("NO_COLOR").is_some() {
+        let prompt = if bd_ui::no_color() {
             r"\w ❯ "
         } else {
             r"\[\e[38;5;110m\]\w\[\e[0m\] \[\e[38;5;174m\]❯\[\e[0m\] "

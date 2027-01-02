@@ -36,7 +36,7 @@ impl Pointer {
                 return Ok(Some(key));
             }
             Event::Click { column, row } if enabled && !frame.overlay_active() => {
-                let size = (terminal::cols(), terminal::rows());
+                let size = terminal::size();
                 if column < size.0 && row < size.1 {
                     self.pending = Some(Click {
                         column,
@@ -50,7 +50,7 @@ impl Pointer {
             Event::Position { column, row } if enabled && !frame.overlay_active() => {
                 if let Some(c) = self.pending.take()
                     && c.when.elapsed() < Duration::from_millis(300)
-                    && c.size == (terminal::cols(), terminal::rows())
+                    && c.size == terminal::size()
                     && let Some(y) = frame.document_row(c.row, row, column)
                     && let Some(offset) = hit_test(
                         prompt,

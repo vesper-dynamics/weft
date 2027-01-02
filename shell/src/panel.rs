@@ -43,7 +43,7 @@ pub fn diff(before: &str, after: &str) -> Result<()> {
     for (mark, color, value) in [("−", 174, before), ("+", 150, after)] {
         let value = if value.is_empty() { "(empty)" } else { value };
         let row = format!("{mark}  {}", safe(value));
-        if std::env::var_os("NO_COLOR").is_some() {
+        if bd_ui::no_color() {
             emit(&format!("{row}\r\n"))?;
         } else {
             emit(&format!("\x1b[38;5;{color}m{row}\x1b[0m\r\n"))?;

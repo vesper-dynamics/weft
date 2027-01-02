@@ -127,7 +127,7 @@ impl Control {
                 Reply::Proposal(command) => {
                     heading("Proposed command · Ctrl+X stage · /cancel dismiss")?;
                     crate::panel::review(&command)?;
-                    if std::env::var_os("NO_COLOR").is_some() {
+                    if bd_ui::no_color() {
                         line(&command)?;
                     } else {
                         crate::terminal::emit(&format!(

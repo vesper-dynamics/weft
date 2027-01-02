@@ -50,10 +50,12 @@ impl Default for Options {
 
 impl Options {
     pub fn use_kitty(&self) -> bool {
-        self.kitty.unwrap_or_else(crate::terminal::detect_modern)
+        self.kitty
+            .unwrap_or_else(bd_terminal::Capabilities::has_prompt_protocols)
     }
     pub fn use_markers(&self) -> bool {
-        self.markers.unwrap_or_else(crate::terminal::detect_modern)
+        self.markers
+            .unwrap_or_else(bd_terminal::Capabilities::has_prompt_protocols)
     }
     pub fn load(path: &Path) -> Result<Self> {
         let mut bytes = Vec::new();

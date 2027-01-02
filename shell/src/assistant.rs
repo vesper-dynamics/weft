@@ -107,7 +107,7 @@ pub fn render_patch(patch: &PendingPatch) -> Result<()> {
         patch.display
     ))?;
     panel::line(&format!("Summary  {}", patch.summary))?;
-    let no_color = std::env::var_os("NO_COLOR").is_some();
+    let no_color = bd_ui::no_color();
     let mut shown = 0usize;
     for row in patch.removed_lines() {
         if shown >= MAX_DIFF_LINES {

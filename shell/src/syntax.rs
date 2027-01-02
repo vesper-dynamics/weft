@@ -233,7 +233,7 @@ mod tests {
         assert!(highlight::themed("echo hi", 0, Theme::Mono).is_empty());
         assert_eq!(
             colors("echo hi", 0, Theme::Vesper).is_empty(),
-            std::env::var_os("NO_COLOR").is_some()
+            bd_ui::no_color()
         );
         let mut d = bd_editor::Draft::default();
         d.insert("echo hello");

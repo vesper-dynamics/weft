@@ -50,10 +50,7 @@ pub(super) fn capture(size: (u16, u16)) -> Option<(Panel, u16)> {
     let text = result?;
     let (row, screen) = text.split_once('\n')?;
     let row = row.parse::<u16>().ok()?;
-    Some((
-        bd_ui::viewport::snapshot(screen, size)?,
-        row.min(size.1 - 1),
-    ))
+    Some((bd_ui::snapshot::parse(screen, size)?, row.min(size.1 - 1)))
 }
 
 fn bounded(client: &mut Child) -> Option<String> {

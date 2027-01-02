@@ -5,7 +5,7 @@ pub(crate) mod inline;
 mod pane;
 use crate::{
     indicator::Indicator,
-    terminal::{cols, emit, rows},
+    terminal::{self, emit},
 };
 use bd_editor::{
     Draft,
@@ -123,7 +123,7 @@ impl Frame {
         decor: Decorations<'_>,
     ) -> io::Result<()> {
         self.restore()?;
-        let out = self.build(prompt, text, cursor, colors, decor, (cols(), rows()));
+        let out = self.build(prompt, text, cursor, colors, decor, terminal::size());
         emit(&out)
     }
 

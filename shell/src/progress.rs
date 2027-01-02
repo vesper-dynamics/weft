@@ -39,7 +39,7 @@ impl<'a> Progress<'a> {
                 Ok("ascii") => Spinner::Ascii,
                 _ => Spinner::Dots,
             },
-            color: std::env::var_os("NO_COLOR").is_none(),
+            color: !bd_ui::no_color(),
             write,
         }
     }
@@ -77,7 +77,7 @@ impl<'a> Progress<'a> {
             (self.write)(&frame(
                 stage,
                 elapsed,
-                terminal::cols(),
+                terminal::size().0,
                 self.spinner,
                 self.color,
             ))?;

@@ -144,10 +144,7 @@ pub(crate) fn page(query: &str, prefs: &Preferences) -> Page {
 
 pub fn render(query: &str, prefs: &Preferences) -> String {
     page(query, prefs)
-        .render(
-            crate::terminal::cols(),
-            std::env::var_os("NO_COLOR").is_none(),
-        )
+        .render(crate::terminal::size().0, !bd_ui::no_color())
         .replace('\n', "\r\n")
 }
 

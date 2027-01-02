@@ -1,7 +1,6 @@
 //! Streaming terminal Markdown formatter for untrusted model prose. Strips all
 //! raw escapes first, then applies bounded ANSI styling for headings, lists,
 //! inline bold/code and fenced code blocks without delaying normal tokens.
-use std::env;
 
 const RESET: &str = "\x1b[0m";
 const BOLD_ON: &str = "\x1b[1m";
@@ -28,7 +27,7 @@ pub struct Markdown {
 
 impl Default for Markdown {
     fn default() -> Self {
-        Self::new(env::var_os("NO_COLOR").is_none())
+        Self::new(!bd_ui::no_color())
     }
 }
 

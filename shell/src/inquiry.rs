@@ -27,7 +27,7 @@ pub fn browse(input: &str) -> Result<()> {
                 page.row(skill.id, skill.summary);
             }
         }
-        return line(&page.render(crate::terminal::cols(), false));
+        return line(&page.render(crate::terminal::size().0, false));
     }
     if let Some(skill) = skills::named(input) {
         page.title(format!("{} · {}", skill.id, skill.summary));
@@ -49,7 +49,7 @@ pub fn browse(input: &str) -> Result<()> {
             format!("/plan @{} GOAL", skill.id),
             "Apply this method to a plan.",
         );
-        return line(&page.render(crate::terminal::cols(), false));
+        return line(&page.render(crate::terminal::size().0, false));
     }
     let choices: Vec<_> = skills::suggest(input).iter().map(|s| s.id).collect();
     ensure!(!choices.is_empty(), "unknown guide · see /skills");

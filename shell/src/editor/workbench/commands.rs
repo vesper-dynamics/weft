@@ -9,18 +9,10 @@ impl Session<'_> {
     pub(super) fn list_key(&mut self, key: Key, editor: &Editor) -> Result<Option<bool>> {
         let list = &mut self.page.list;
         match key {
-            Key::PageUp => list.move_by(-8),
-            Key::PageDown => list.move_by(8),
-            Key::Up | Key::BackTab | Key::Control(16) => list.move_by(-1),
-            Key::Down | Key::Control(9 | 14) => list.move_by(1),
+            Key::BackTab => list.move_by(-1),
+            Key::Control(9) => list.move_by(1),
             Key::Control(1) => list.move_by(-512),
             Key::Control(5) => list.move_by(512),
-            Key::Text(s) | Key::Paste(s) => list.type_text(&s),
-            Key::Overflow => list.reject_filter(),
-            Key::Control(21) => {
-                list.clear();
-            }
-            Key::Control(8 | 127) => list.backspace(),
             Key::Control(19) => {
                 if let Some(Action::Theme(theme)) = list.selected() {
                     self.options.theme = *theme;
@@ -51,7 +43,7 @@ impl Session<'_> {
                     return self.activate(action, editor);
                 }
             }
-            _ => (),
+            other => super::choices::apply_list_key(list, other),
         }
         Ok(None)
     }

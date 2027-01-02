@@ -1,6 +1,5 @@
 //! Share one presentation across all pages. Native placements leave the primary intact.
 use super::Frame;
-use crate::terminal::{cols, rows};
 use bd_editor::{Draft, layout::layout};
 use bd_ui::{
     Canvas, Position, Role,
@@ -11,7 +10,8 @@ use bd_ui::{Panel, Theme};
 use std::io;
 
 pub(crate) fn size() -> (u16, u16) {
-    (cols() as u16, rows() as u16)
+    let (columns, rows) = crate::terminal::size();
+    (columns as u16, rows as u16)
 }
 
 pub(crate) fn colors(theme: Theme) -> Theme {
@@ -85,7 +85,7 @@ impl<'a> Inline<'a> {
             if let Some((pane, caret)) = state
                 .pane
                 .as_ref()
-                .and_then(|(source, row)| bd_ui::viewport::anchored(source, *row, viewport))
+                .and_then(|(source, row)| bd_ui::snapshot::clip_to_anchor(source, *row, viewport))
             {
                 base = Some(Layer::new((), pane, Position::new(0, 0)));
                 state.anchor = caret.saturating_sub(self.frame.row as u16);
@@ -127,8 +127,7 @@ impl<'a> Inline<'a> {
             .ok_or_else(|| io::Error::other("missing overlay"))?;
         let image = state
             .surface
-            .draw((w, h), Theme::Mono.into(), |c| scene.paint(c))
-            .map_err(io::Error::other)?;
+            .draw((w, h), Theme::Mono.into(), |c| scene.paint(c))?;
         display.present((w, usize::from(size.1)), image.rows)?;
         Ok(())
     }

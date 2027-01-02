@@ -7,7 +7,11 @@ mod fields;
 mod models;
 use crate::display::inline::{self as screen, Inline};
 
-use super::{Editor, options::Options};
+use super::{
+    Editor,
+    choices::{self, Reply},
+    options::Options,
+};
 #[cfg(feature = "ai")]
 use crate::settings::Profile;
 use crate::terminal;
@@ -186,9 +190,9 @@ impl Session<'_> {
     ) -> Result<bool> {
         let mut width = screen::size().0;
         loop {
-            let size = screen::size();
-            if size.0 != width {
-                width = size.0;
+            let columns = screen::size().0;
+            if columns != width {
+                width = columns;
                 self.refresh(editor);
             }
             let theme = match self.page.list.selected() {
@@ -196,34 +200,19 @@ impl Session<'_> {
                 _ => self.options.theme,
             };
             let field = self.input.as_ref().map(|i| (i.label, i.value.as_str()));
-            // Leave room for the parked prompt and previous shell output.
-            let height = size
-                .1
-                .saturating_sub(1)
-                .min((size.1 / 2).saturating_sub(1).max(10));
-            let frame = bd_ui::render_named(
-                "Weft",
+            let reply = choices::ask(
                 &self.page.list,
-                (size.0, height),
                 screen::colors(theme),
                 field,
                 &self.message,
+                surface,
+                wake,
             );
-            surface.draw(frame, size)?;
-            while screen::size() == size && !wake.input().await? {}
-            if screen::size() != size {
-                continue;
-            }
-            let key = terminal::key().await?;
-            if matches!(key, Key::Control(3 | 4)) {
-                return Ok(false);
-            }
-            if size.0 < 33 || height < 10 {
-                if key == Key::Escape {
-                    return Ok(false);
-                }
-                continue;
-            }
+            let key = match reply.await? {
+                Reply::Redraw => continue,
+                Reply::Cancel | Reply::Key(Key::Control(3 | 4)) => return Ok(false),
+                Reply::Key(key) => key,
+            };
             self.message.clear();
             let event = if self.input.is_some() {
                 self.input_key(key, editor)

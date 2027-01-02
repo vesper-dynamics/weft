@@ -74,7 +74,9 @@ impl Editor {
         let cells = if editing || Control::is_control(text) || text.contains(['\n', '\t']) {
             0
         } else {
-            terminal::cols().saturating_sub(1 + visible_width(ps) + text.width())
+            terminal::size()
+                .0
+                .saturating_sub(1 + visible_width(ps) + text.width())
         };
         line.set_hint_space(cells);
         let ghost = line.ghost(&self.engine.preferences, &self.engine.history, cwd);
@@ -82,7 +84,7 @@ impl Editor {
             ps,
             &self.engine.preferences,
             &self.engine.history,
-            terminal::cols().saturating_sub(1),
+            terminal::size().0.saturating_sub(1),
         );
         frame.draw(
             ps,
