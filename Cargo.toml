@@ -4,20 +4,20 @@ default-members = [".", "shell"]
 resolver = "3"
 
 [workspace.package]
-version = "0.5.0-dev"
+version = "0.5.0"
 edition = "2024"
 license = "MIT"
 publish = false
 
 [workspace.dependencies]
 anyhow = "1"
-bd-agent = { version = "=0.5.0-dev", path = "../bd-agent" }
-bd-context = { version = "=0.5.0-dev", path = "../bd-context" }
-bd-editor = { version = "=0.5.0-dev", path = "../bd-editor" }
-bd-praxis = { version = "=0.5.0-dev", path = "../bd-praxis" }
-bd-provider = { version = "=0.5.0-dev", path = "../bd-provider" }
-bd-terminal = { version = "=0.5.0-dev", path = "../bd-terminal" }
-bd-ui = { version = "=0.5.0-dev", path = "../bd-ui" }
+bd-agent = { version = "^0.5.0", path = "../bd-agent" }
+bd-context = { version = "^0.5.0", path = "../bd-context" }
+bd-editor = { version = "^0.5.0", path = "../bd-editor" }
+bd-praxis = { version = "^0.5.0", path = "../bd-praxis" }
+bd-provider = { version = "^0.5.0", path = "../bd-provider" }
+bd-terminal = { version = "^0.5.0", path = "../bd-terminal" }
+bd-ui = { version = "^0.5.0", path = "../bd-ui" }
 brush-builtins = "0.3"
 brush-core = "0.6"
 brush-interactive = { version = "0.5", features = ["minimal"] }
@@ -31,7 +31,7 @@ thiserror = "2"
 tokio = { version = "1", features = ["full"] }
 unicode-segmentation = "1"
 unicode-width = "0.2"
-weft = { path = "." }
+weft = { path = ".", version = "^0.5.0" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

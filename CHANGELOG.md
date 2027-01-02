@@ -1,6 +1,6 @@
 # Change history
 
-## 0.5.0-dev · 2026-12-17 · unreleased
+## 0.5.0 · 2026-12-17 · unreleased
 
 Use the numbered diagnostic protocol and grade measurement, inference and local fallback separately. Brand shared pickers in the host and update source discovery.
 

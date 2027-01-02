@@ -159,7 +159,7 @@ checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
 name = "bd-agent"
-version = "0.5.0-dev"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "bd-context",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "bd-context"
-version = "0.5.0-dev"
+version = "0.5.0"
 dependencies = [
  "bd-praxis",
  "bd-search",
@@ -184,7 +184,7 @@ dependencies = [
 
 [[package]]
 name = "bd-editor"
-version = "0.5.0-dev"
+version = "0.5.0"
 dependencies = [
  "bd-search",
  "serde",
@@ -194,14 +194,14 @@ dependencies = [
 
 [[package]]
 name = "bd-praxis"
-version = "0.5.0-dev"
+version = "0.5.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "bd-provider"
-version = "0.5.0-dev"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "bd-context",
@@ -215,7 +215,7 @@ dependencies = [
 
 [[package]]
 name = "bd-search"
-version = "0.5.0-dev"
+version = "0.5.0"
 dependencies = [
  "nucleo-matcher",
  "regex",
@@ -224,7 +224,7 @@ dependencies = [
 
 [[package]]
 name = "bd-terminal"
-version = "0.5.0-dev"
+version = "0.5.0"
 dependencies = [
  "base64",
  "miniz_oxide",
@@ -233,7 +233,7 @@ dependencies = [
 
 [[package]]
 name = "bd-theme"
-version = "0.5.0-dev"
+version = "0.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -241,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "bd-ui"
-version = "0.5.0-dev"
+version = "0.5.0"
 dependencies = [
  "ab_glyph",
  "bd-search",
@@ -2314,7 +2314,7 @@ dependencies = [
 
 [[package]]
 name = "weft"
-version = "0.5.0-dev"
+version = "0.5.0"
 dependencies = [
  "bd-context",
  "bd-editor",
@@ -2324,7 +2324,7 @@ dependencies = [
 
 [[package]]
 name = "weft-shell"
-version = "0.5.0-dev"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "bd-agent",

@@ -6,7 +6,7 @@
 
 [Build & run](#build-and-start) · [Checks](scripts/check) · [Development checkpoint](HANDOFF.md) · [Baby Dragon](https://github.com/vesper-dynamics/baby-dragon)
 
-**0.5.0-dev · development build · Linux x86_64.** Try it inside your usual terminal. The [compatibility matrix](docs/testing.md) records what has been exercised and what remains open.
+**0.5.0 · development build · Linux x86_64.** Try it inside your usual terminal. The [compatibility matrix](docs/testing.md) records what has been exercised and what remains open.
 
 ![Weft shell running Git commands and showing local plan help](assets/screenshots/main.png)
 
